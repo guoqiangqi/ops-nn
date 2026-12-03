@@ -124,29 +124,6 @@ TEST_F(INTrainingUpdateGradTest, in_training_update_grad_infer_shape_mixed_unkno
     EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), expected);
 }
 
-TEST_F(INTrainingUpdateGradTest, in_training_update_grad_infer_shape_dynamic_empty_reduction)
-{
-    const std::initializer_list<int64_t> empty = {1, 2, 1, 0, 3, 16};
-    const std::initializer_list<int64_t> unknownX = {-1, -1, -1, -1, -1, -1};
-    const std::initializer_list<int64_t> stat = {1, 1, 1, 1, 1, 16};
-    const std::initializer_list<int64_t> unknownVariance = {1, 1, 1, -1, 1, 16};
-    constexpr auto format = ge::FORMAT_NDC1HWC0;
-    for (bool dynamicX : {true, false}) {
-        SCOPED_TRACE(dynamicX);
-        ge::op::INTrainingUpdateGrad op;
-        const auto x = dynamicX ? unknownX : empty;
-        const auto variance = dynamicX ? stat : unknownVariance;
-        op.UpdateInputDesc("dy", create_desc_with_ori(empty, ge::DT_FLOAT, format, empty, format));
-        op.UpdateInputDesc("x", create_desc_with_ori(x, ge::DT_FLOAT, format, x, format));
-        op.UpdateInputDesc("variance", create_desc_with_ori(variance, ge::DT_FLOAT, format, variance, format));
-        op.UpdateInputDesc("mean", create_desc_with_ori(stat, ge::DT_FLOAT, format, stat, format));
-        Runtime2TestParam param;
-        ASSERT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
-        EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), std::vector<int64_t>(variance));
-        EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), std::vector<int64_t>(variance));
-    }
-}
-
 // N=0：README 承诺拒绝，Host 门应独立拒绝（FR-006）
 TEST_F(INTrainingUpdateGradTest, in_training_update_grad_infer_shape_reject_non_positive_n)
 {

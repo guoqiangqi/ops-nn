@@ -55,27 +55,25 @@ string GetTime()
     return tmp;
 }
 
-int32_t GenInputData(const vector<int64_t>& shape, Tensor& tensor, TensorDesc& desc, DataType dtype)
+int32_t GenInputData(const vector<int64_t>& shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc,
+                     DataType data_type)
 {
-    if (dtype != DT_FLOAT16 && dtype != DT_FLOAT) {
-        return FAILED;
+    input_tensor_desc.SetRealDimCnt(shapes.size());
+    size_t size = 1;
+    for (int64_t dim : shapes) {
+        size *= static_cast<size_t>(dim);
     }
-    desc.SetRealDimCnt(shape.size());
-    size_t elementCount = 1;
-    for (int64_t dim : shape) {
-        elementCount *= static_cast<size_t>(dim);
+    constexpr uint16_t fp16Value = 0x4000; // FP16 encoding of 2.0.
+    constexpr float fp32Value = 2.0F;
+    const bool isFp16 = data_type == DT_FLOAT16;
+    const size_t unitSize = isFp16 ? sizeof(fp16Value) : sizeof(fp32Value);
+    const void* value = isFp16 ? static_cast<const void*>(&fp16Value) : static_cast<const void*>(&fp32Value);
+    vector<uint8_t> data(size * unitSize);
+    for (size_t offset = 0; offset < data.size(); offset += unitSize) {
+        std::memcpy(data.data() + offset, value, unitSize);
     }
-    constexpr uint16_t halfTwo = 0x4000; // IEEE 754 FP16 encoding of 2.0.
-    constexpr float floatTwo = 2.0F;
-    const bool isHalf = dtype == DT_FLOAT16;
-    const size_t elementSize = isHalf ? sizeof(halfTwo) : sizeof(floatTwo);
-    const void* value = isHalf ? static_cast<const void*>(&halfTwo) : static_cast<const void*>(&floatTwo);
-    std::vector<uint8_t> data(elementCount * elementSize);
-    for (size_t offset = 0; offset < data.size(); offset += elementSize) {
-        std::memcpy(data.data() + offset, value, elementSize);
-    }
-    tensor.SetTensorDesc(desc);
-    if (tensor.SetData(std::move(data)) != ge::GRAPH_SUCCESS) {
+    input_tensor.SetTensorDesc(input_tensor_desc);
+    if (input_tensor.SetData(std::move(data)) != ge::GRAPH_SUCCESS) {
         printf("%s - ERROR - [XIR]: Set tensor data failed\n", GetTime().c_str());
         return FAILED;
     }
@@ -121,8 +119,8 @@ int32_t GenInputData(const vector<int64_t>& shape, Tensor& tensor, TensorDesc& d
     opOutputName##_desc.SetOriginShape(ge::Shape(outShape));                                     \
     op_node.update_output_desc_##opOutputName(opOutputName##_desc);
 
-int CreateOppInGraph(Graph& graph, DataType inDtype, std::vector<ge::Tensor>& input, std::vector<Operator>& inputs,
-                     std::vector<Operator>& outputs)
+int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vector<Operator>& inputs,
+                     std::vector<Operator>& outputs, Graph& graph)
 {
     Status ret = SUCCESS;
     auto op_node = op::INTrainingUpdateGrad("in_training_update_grad_op");
@@ -143,11 +141,18 @@ int CreateOppInGraph(Graph& graph, DataType inDtype, std::vector<ge::Tensor>& in
     return SUCCESS;
 }
 
-int RunExample()
+int main(int argc, char* argv[])
 {
     const char* graph_name = "tc_ge_irrun_test";
     Graph graph(graph_name);
     std::vector<ge::Tensor> input;
+
+    std::map<AscendString, AscendString> global_options = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
+    Status ret = ge::GEInitialize(global_options);
+    if (ret != SUCCESS) {
+        printf("%s - INFO - [XIR]: Initialize ge failed\n", GetTime().c_str());
+        return FAILED;
+    }
 
     std::vector<Operator> inputs{};
     std::vector<Operator> outputs{};
@@ -155,9 +160,10 @@ int RunExample()
     // dy/x are float16 or float32 (kept equal); this sample uses float16.
     DataType inDtype = DT_FLOAT16;
 
-    auto ret = CreateOppInGraph(graph, inDtype, input, inputs, outputs);
+    ret = CreateOppInGraph(inDtype, input, inputs, outputs, graph);
     if (ret != SUCCESS) {
         printf("%s - ERROR - [XIR]: Create graph failed\n", GetTime().c_str());
+        GEFinalize();
         return FAILED;
     }
 
@@ -165,12 +171,21 @@ int RunExample()
         graph.SetInputs(inputs).SetOutputs(outputs);
     }
 
-    const std::map<AscendString, AscendString> build_options;
-    ge::Session session(build_options);
-    const std::map<AscendString, AscendString> graph_options;
-    constexpr uint32_t graph_id = 0;
-    if (session.AddGraph(graph_id, graph, graph_options) != SUCCESS) {
+    std::map<AscendString, AscendString> build_options = {};
+    ge::Session* session = new Session(build_options);
+    if (session == nullptr) {
+        printf("%s - ERROR - [XIR]: Create session failed\n", GetTime().c_str());
+        GEFinalize();
+        return FAILED;
+    }
+
+    std::map<AscendString, AscendString> graph_options = {};
+    uint32_t graph_id = 0;
+    ret = session->AddGraph(graph_id, graph, graph_options);
+    if (ret != SUCCESS) {
         printf("%s - ERROR - [XIR]: Add graph failed\n", GetTime().c_str());
+        delete session;
+        GEFinalize();
         return FAILED;
     }
 
@@ -178,31 +193,22 @@ int RunExample()
     aclgrphDumpGraph(graph, file_path.c_str(), file_path.length());
 
     std::vector<ge::Tensor> output;
-    if (session.RunGraph(graph_id, input, output) != SUCCESS) {
+    ret = session->RunGraph(graph_id, input, output);
+    if (ret != SUCCESS) {
         printf("%s - INFO - [XIR]: Run graph failed\n", GetTime().c_str());
+        delete session;
+        GEFinalize();
         return FAILED;
     }
     printf("%s - INFO - [XIR]: Session run graph success\n", GetTime().c_str());
-    return SUCCESS;
-}
 
-int main(int argc, char* argv[])
-{
-    const std::string deviceId = argc == 2 ? argv[1] : "0";
-    if (argc > 2 || deviceId.empty() || deviceId.find_first_not_of("0123456789") != std::string::npos) {
-        fprintf(stderr, "Usage: %s [device_id]\n", argv[0]);
-        return FAILED;
-    }
-    const std::map<AscendString, AscendString> options = {
-        {"ge.exec.deviceId", deviceId.c_str()}, {"ge.graphRunMode", "1"}};
-    if (ge::GEInitialize(options) != SUCCESS) {
-        printf("%s - INFO - [XIR]: Initialize ge failed\n", GetTime().c_str());
-        return FAILED;
-    }
-    const int result = RunExample();
-    if (ge::GEFinalize() != SUCCESS) {
+    ge::AscendString error_msg = ge::GEGetErrorMsgV2();
+    std::cout << "Error message: " << std::string(error_msg.GetString()) << std::endl;
+    delete session;
+    ret = ge::GEFinalize();
+    if (ret != SUCCESS) {
         printf("%s - INFO - [XIR]: Finalize failed\n", GetTime().c_str());
         return FAILED;
     }
-    return result;
+    return SUCCESS;
 }

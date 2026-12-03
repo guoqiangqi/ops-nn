@@ -90,9 +90,8 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- The operator is called through GE graph mode.
+- Only graph-mode invocation is supported.
 - The data format supports only NDC1HWC0 (6 dimensions), and all inputs and outputs are consistent.
-- Inputs and outputs use dense, contiguous NDC1HWC0 storage. Materialize views with custom strides or storage offsets into contiguous tensors before calling the operator. Inputs are read-only. Use separate storage for outputs, without overlapping inputs or writing in place.
 - The shape of input `x` must be exactly the same as `dy`.
 - The shapes of inputs `variance` and `mean` and outputs `res_gamma` and `res_beta` must be (N, 1, C1, 1, 1, C0), that is, determined by N, C1, and C0 of `dy`, with the reduction axes D/H/W folded to 1.
 - The data types of inputs `dy` and `x` must be the same, both FLOAT16 or both FLOAT32. `variance`, `mean`, and the two outputs are always FLOAT32.
@@ -100,25 +99,10 @@ English | [简体中文](./README.md)
 - The N, C1, and C0 dimensions must be greater than 0. 0 is not supported, and the operator refuses to execute.
 - The C0 dimension must not be greater than 64 (the 64-lane limit of a single fp32 vector register). The operator refuses to execute when it is exceeded.
 - The product of the dimensions must be within the uint32 range (D, H*W, C1, D*H*W, N*C1, H*W*C0, and N*C1*C0 must not exceed 2^32-1). The operator refuses to execute when it is exceeded.
-- In a GE graph, `-1` denotes an unknown dimension of a known-rank input and the shape `[-2]` denotes an unknown rank. When any input has either marker, both output shapes are inferred from `variance`. Tiling validates the concrete six-dimensional runtime shapes.
-
-The kernel reduces in FLOAT32 with compensated summation and writes FLOAT32 outputs. Normalization adds `epsilon` to `variance` first, so `variance=0` gives the finite factor `1/sqrt(epsilon)`. The device floating-point instructions determine the handling of NaN, infinity, and subnormal values. Inputs with these values or operations exceeding the FLOAT32 range can produce non-finite results. An empty reduction produces zero for both outputs.
-
-In GE graph mode, shape and dtype inference determine the output descriptors. Tiling returns `ge::GRAPH_FAILED` and reports `EZ0017` if the primary storage format of `dy` is unsupported.
+- Dynamic shape/dynamic rank inputs: the output shape is passed through according to `variance`, and input validation is completed in the operator tiling stage.
 
 ## Invocation Description
 
 | Invocation method | Sample code | Description |
 | --- | --- | --- |
 | GE graph mode | [test_geir_in_training_update_grad](examples/test_geir_in_training_update_grad.cpp) | Calls the INTrainingUpdateGrad operator by building the graph through the [operator IR](op_graph/in_training_update_grad_proto.h). |
-
-### Build and run the GE sample
-
-Install the CANN development toolkit and operator package for the target device. Source the toolkit environment and run from the repository root:
-
-```bash
-source /usr/local/Ascend/cann/bin/setenv.bash
-bash build.sh --run_example in_training_update_grad graph --soc=ascend950
-```
-
-Replace the environment script path with your installation path. The sample fills four inputs with 2.0. It creates FLOAT16 `dy/x` with shape `[2,1,1,2,2,16]` and FLOAT32 `variance/mean` with shape `[2,1,1,1,1,16]`. When invoking the compiled sample directly, pass the device ID as the sole positional argument. The default is device 0.
