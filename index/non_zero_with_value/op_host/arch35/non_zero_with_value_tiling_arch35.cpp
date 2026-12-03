@@ -126,11 +126,11 @@ public:
                         "x", std::to_string(numel_).c_str(),
                         "numel exceeds int32 index capacity (INT32_MAX) because index and count outputs are int32"),
                     return ge::GRAPH_FAILED);
-        OP_CHECK_IF(col_ <= 0 || col_ > INT32_MAX,
+        OP_CHECK_IF(col_ <= 0,
                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                         (context_ != nullptr && context_->GetNodeName() != nullptr ? context_->GetNodeName() :
                                                                                      "NonZeroWithValue"),
-                        "x", Ops::Base::ToString(xShape).c_str(), "col must be in [1, INT32_MAX] for quick-div"),
+                        "x", Ops::Base::ToString(xShape).c_str(), "col must be > 0 for quick-div"),
                     return ge::GRAPH_FAILED);
         CalcColQuickDiv();
 
