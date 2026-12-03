@@ -59,25 +59,6 @@ English | [简体中文](./README.md)
 - When $B$ or $N$ of xyz1 is 0 (both point sets are empty at the same time), dist1, dist2, idx1, and idx2 output the corresponding empty tensors, and the operator returns normally.
 - When coordinate values contain inf or nan, they participate in comparison and propagation according to IEEE rules, and no interception is performed.
 
-## Invalid Inputs and Diagnostics
-
-The following diagnostics apply to the Ascend 950PR&950DT Host implementation in this directory. On validation failure, the InferShape or Tiling callback returns `ge::GRAPH_FAILED` and reports the corresponding `EZ` diagnostic through ErrorManager.
-
-| Invalid input | Validation stage | Operator diagnostic | Corrective action |
-| --- | --- | --- | --- |
-| xyz1 has a rank other than 3 | InferShape or Tiling | `EZ0011` | Use shape `(2, B, N)` |
-| xyz1 is neither FLOAT, FLOAT16 nor BFLOAT16 | Tiling | `EZ0019` | Use a supported input type |
-| xyz2 and xyz1 have different types | Tiling | `EZ0019` | Use the same type for both inputs |
-| The first dimension of xyz1 is not 2 | Tiling | `EZ0009` | Use two coordinate planes |
-| xyz2 and xyz1 have different shapes | Tiling | `EZ0009` | Use identical input shapes |
-| Runtime B or N is negative | Tiling | `EZ0009` | Provide resolved, non-negative runtime dimensions |
-| N exceeds 2147483648 for non-empty inputs, so N−1 cannot be represented by INT32 | Tiling | `EZ0015` | Reduce the number of points |
-| Input capacity `2 * B * N * sizeof(dtype)` exceeds the INT64 range | Tiling | `EZ0015` | Reduce the input capacity |
-
-In graph mode, GE may reject a type, format or graph descriptor against the registered specification before an operator callback is entered. In that case, check the GE return status and the first framework diagnostic. Output shapes and types are produced by inference and registration. Unknown dimensions belong to graph construction descriptions, whereas runtime negative-dimension checks apply to resolved inputs.
-
-Check `EZ` diagnostics separately from the calling interface's return status. Neither `ge::GRAPH_FAILED` nor an `EZ` diagnostic implies a fixed `ACL_ERROR_*` return code. L2 cases should record the execution entry point, expected rejection stage, interface return status and first diagnostic in the log. Check the code listed above when its operator validation is reached, or the actual framework diagnostic when GE rejects the input earlier. Zero B or N and Inf/NaN coordinates follow the constraints above.
-
 ## Invocation Description
 
 | Invocation method | Sample code | Description |
