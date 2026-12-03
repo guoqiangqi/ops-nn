@@ -24,7 +24,7 @@ namespace ge {
 
 *@par Inputs:
 *Two inputs, including:
-* @li features: A Tensor. Must be one of the following types: float16, float32, bfloat16.
+* @li features: A Tensor. Must be one of the following types: float16, float32, double, bfloat16.
 *A "batch_size * num_classes" matrix.
 * @li labels: A Tensor. Must be one of the following types: 'int32', 'int64'.
 *batch_size vector with values in [0, num_classes).
@@ -40,10 +40,10 @@ Has the same type as "features" . \n
 *Compatible with the TensorFlow operator SparseSoftmaxCrossEntropyWithLogits.
 */
 REG_OP(SparseSoftmaxCrossEntropyWithLogits)
-    .INPUT(features, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))
+    .INPUT(features, TensorType({DT_DOUBLE, DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))
     .INPUT(labels, TensorType({DT_INT32, DT_INT64}))
-    .OUTPUT(loss, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))
-    .OUTPUT(backprop, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))
+    .OUTPUT(loss, TensorType({DT_DOUBLE, DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))
+    .OUTPUT(backprop, TensorType({DT_DOUBLE, DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))
     .OP_END_FACTORY_REG(SparseSoftmaxCrossEntropyWithLogits)
 
 } // namespace ge
