@@ -238,7 +238,10 @@
 
 ## 约束说明
 
-无
+- 图模式动态Shape（通过算子IR方式调用时）：`x1`、`x2`的维度可为-1（未知维度），shape也可为[-2]（Rank未知）。
+  - Rank已知时，各输出shape按参数说明推导，未知维度保持-1。
+  - 当`x1`或`gamma`的Rank未知、进入未知Rank推导分支时，`y1Out`/`xOut`跟随`x1`，`outScales1Out`同样Rank未知；`scales2Optional`存在时`y2Out`跟随`x1`、`outScales2Out`同样Rank未知，否则`y2Out`/`outScales2Out`为shape [1]。
+  - 具体维度值在tiling阶段校验。
 
 ## 调用说明
 

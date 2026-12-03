@@ -240,7 +240,10 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- Dynamic shape in graph mode (through the operator IR): the dimensions of `x1` and `x2` may be -1 (unknown), and the shape may be [-2] (unknown rank).
+  - With a known rank, output shapes are inferred from the parameter description and unknown dimensions stay -1.
+  - When the rank of `x1` or `gamma` is unknown and the unknown-rank inference branch is entered, `y1Out`/`xOut` follow `x1` and `outScales1Out` also has an unknown rank; when `scales2Optional` is present, `y2Out` follows `x1` and `outScales2Out` also has an unknown rank, otherwise `y2Out`/`outScales2Out` have shape [1].
+  - Concrete dimensions are checked in the tiling stage.
 
 ## Invocation Description
 
