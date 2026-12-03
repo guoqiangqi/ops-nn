@@ -4,9 +4,9 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR&950DT系列产品</term>                      |    √     |
-| <term>Atlas A3系列产品</term>                                | ×     |
-| <term>Atlas A2系列产品</term>                                | ×     |
+| <term>Ascend 950PR/Ascend 950DT</term>                      |    √     |
+| <term>Atlas A3训练系列产品/Atlas A3推理系列产品</term>                                | ×     |
+| <term>Atlas A2训练系列产品/Atlas A2推理系列产品</term>                                | ×     |
 | <term>Atlas 200I/500 A2推理产品</term>                       |    ×     |
 | <term>Atlas推理系列产品</term>                               |    ×     |
 | <term>Atlas训练系列产品</term>                               |    ×     |
@@ -112,7 +112,7 @@
   | reduction（STRING） | reduction（int64_t） | aclnn API使用整型枚举0（'none'）\| 1（'mean'）\| 2（'sum'）\| 3（'batchmean'） |
   | log_target（BOOL） | logTarget（bool） | 同一属性的不同命名 |
 
-  - <term>Ascend 950PR&950DT系列产品</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
+  - <term>Ascend 950PR/Ascend 950DT</term>：数据类型支持FLOAT16、BFLOAT16、FLOAT。
 
 ## 约束说明
 
@@ -125,7 +125,7 @@
 - reduction为"mean"或"batchmean"时，input不可为空Tensor（存在元素数为0的维度），否则tiling阶段报错。
 - 空Tensor（存在零长度维、元素总数为0）：input为空Tensor时，通过aclnn API调用第一段接口直接返回ACLNN_SUCCESS且workspaceSize为0，不下发设备计算，y内容保持调用前的内存内容。
 - 动态shape：算子定义声明支持动态shape与动态rank（`op_host/kl_div_loss_grad_def.cpp`中DynamicShapeSupportFlag、DynamicRankSupportFlag、DynamicCompileStaticFlag均为true）。非直调通路下shape中的-1表示未知维、-2表示未知rank，未知维在编译期不参与元素数推导，reduction为"mean"或"batchmean"时需在执行期确定实际shape。通过aclnn API调用时所有输入shape必须已确定，不接受未知维。
-- log_target为true时计算包含exp(target)：Ascend 950PR&950DT系列产品上exp在FP32精度下计算（输入先转FP32、结果再转回输入类型），exp溢出阈值约为88.72（target > 约88.72时exp(target)为inf）；最终输出是否为inf取决于exp(target)×gradOutput×缩放系数是否超出输出数据类型的表示范围，而非仅由target的输入域决定。
+- log_target为true时计算包含exp(target)：Ascend 950PR/Ascend 950DT上exp在FP32精度下计算（输入先转FP32、结果再转回输入类型），exp溢出阈值约为88.72（target > 约88.72时exp(target)为inf）；最终输出是否为inf取决于exp(target)×gradOutput×缩放系数是否超出输出数据类型的表示范围，而非仅由target的输入域决定。
 - 次正规数（subnormal）输入按IEEE 754语义参与计算，中间计算在FLOAT精度下进行。
 - 确定性计算：KlDivLossGrad默认确定性实现。
 
@@ -134,4 +134,4 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn API  | [test_aclnn_kl_div_loss_grad.cpp](examples/test_aclnn_kl_div_loss_grad.cpp) | 通过[aclnnKlDivBackward](docs/aclnnKlDivBackward.md)接口方式调用KlDivLossGrad算子。 |
-| 图模式  | - | 通过[算子IR](op_graph/kl_div_loss_grad_proto.h)构图方式调用KlDivLossGrad算子。 |
+| GE图模式  | - | 通过[算子IR](op_graph/kl_div_loss_grad_proto.h)构图方式调用KlDivLossGrad算子。 |

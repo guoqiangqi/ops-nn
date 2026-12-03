@@ -6,9 +6,9 @@ English | [简体中文](./README.md)
 
 | Product | Support |
 | :--- | :---: |
-| <term>Ascend 950PR&950DT products</term> | √ |
-| <term>Atlas A3 products</term> | √ |
-| <term>Atlas A2 products</term> | √ |
+| <term>Ascend 950PR/Ascend 950DT products</term> | √ |
+| <term>Atlas A3 training series products/Atlas A3 inference series products</term> | √ |
+| <term>Atlas A2 training series products/Atlas A2 inference series products</term> | √ |
 | <term>Atlas 200I/500 A2 inference products</term> | × |
 | <term>Atlas inference products</term> | √ |
 | <term>Atlas training products</term> | √ |
@@ -99,4 +99,4 @@ English | [简体中文](./README.md)
 
 | Invocation method | Sample code | Description |
 | --- | --- | --- |
-| GE graph mode | - | Invokes the mse_loss_grad operator by constructing a graph through the [operator IR](./op_graph/mse_loss_grad_proto.h) (REG_OP(MseLossGrad)). |
+| GE graph mode | [test_geir_mse_loss_grad.cpp](examples/test_geir_mse_loss_grad.cpp) | Invokes the mse_loss_grad operator by constructing a graph through the [operator IR](./op_graph/mse_loss_grad_proto.h) (REG_OP(MseLossGrad)). |

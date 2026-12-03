@@ -6,9 +6,9 @@ English | [简体中文](./README.md)
 
 | Product                                                         | Support |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR&950DT products</term>                             |    √     |
-| <term>Atlas A3 products</term>    |    √     |
-| <term>Atlas A2 products</term> |    √     |
+| <term>Ascend 950PR/Ascend 950DT products</term>                             |    √     |
+| <term>Atlas A3 training series products/Atlas A3 inference series products</term>    |    √     |
+| <term>Atlas A2 training series products/Atlas A2 inference series products</term> |    √     |
 | <term>Atlas 200I/500 A2 inference products</term>                      |    ×     |
 | <term>Atlas inference products</term>                             |    √     |
 | <term>Atlas training products</term>                              |    √     |
@@ -31,19 +31,52 @@ English | [简体中文](./README.md)
 
 ## Parameters
 
-| Parameter name | Input/Output/Attribute | Description | Data type | Data format |
-| ----- | ----- |----- |----- |----- |
-| predict | Input | Prediction logits. | FLOAT16, FLOAT, BFLOAT16 | ND |
-| target | Input | Label value. | FLOAT16, FLOAT, BFLOAT16 | ND |
-| loss | Output | Loss value. The shape is the same as input predict. | FLOAT16, FLOAT, BFLOAT16 | ND |
+<table style="undefined;table-layout: fixed; width: 980px"><colgroup>
+  <col style="width: 100px">
+  <col style="width: 150px">
+  <col style="width: 280px">
+  <col style="width: 330px">
+  <col style="width: 120px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>Parameter name</th>
+      <th>Input/Output/Attribute</th>
+      <th>Description</th>
+      <th>Data type</th>
+      <th>Data format</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>predict</td>
+      <td>Input</td>
+      <td>Prediction logits.</td>
+      <td>fp16, bf16, fp32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>target</td>
+      <td>Input</td>
+      <td>Label value.</td>
+      <td>fp16, bf16, fp32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>loss</td>
+      <td>Output</td>
+      <td>Loss value. The shape is the same as input predict.</td>
+      <td>fp16, bf16, fp32</td>
+      <td>ND</td>
+    </tr>
+  </tbody></table>
 
 ## Constraints
 
-- predict and target must have the same data type and shape.
-- The data types FLOAT16, FLOAT, and BFLOAT16 are supported.
+- Data type and format: predict, target, and loss must have the same data type, and only fp16, bf16, and fp32 are supported. Only the ND data format is supported.
+- Shape and rank: predict, target, and loss must have the same shape.
 
 ## Invocation Description
 
 | Invocation method | Sample code | Description |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| Graph-mode invocation | - | Calls the SigmoidCrossEntropyWithLogits operator by building a graph with the [operator IR](op_graph/sigmoid_cross_entropy_with_logits_proto.h). |
+| GE graph mode | - | Calls the SigmoidCrossEntropyWithLogits operator by building a graph with the [operator IR](op_graph/sigmoid_cross_entropy_with_logits_proto.h). |
