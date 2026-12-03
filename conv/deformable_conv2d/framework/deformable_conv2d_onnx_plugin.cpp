@@ -8,33 +8,57 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "graph/graph.h"
+#include "stub_ops.h"
+#include "nlohmann/json.hpp"
 #include "conv/deformable_conv2d/op_graph/deformable_conv2d_proto.h"
+#include "nn_onnx_plugin_util.h"
 
 using namespace ge;
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-static const int OFFSET_INPUT_INDEX = 2;
+using json = nlohmann::json;
 
-static Status ParseParamsNPUDeformableConv2D(const Message* op_src, ge::Operator& op_dest)
+static const int OFFSET_INPUT_INDEX = 2;
+// 对应 ONNX AttributeProto 的 type 枚举值
+static const int32_t ATTR_TYPE_INT = 2;
+static const int32_t ATTR_TYPE_STRING = 3;
+static const int32_t ATTR_TYPE_INTS = 7;
+
+// GE 序列化 ints 属性时会省略空列表的 "ints" 字段，此时等价于空列表
+static std::vector<int64_t> GetIntsFromAttr(const json& attr)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE("DeformableConv2D", "Dynamic cast op_src to NodeProto failed");
-        return FAILED;
+    std::vector<int64_t> attr_ints;
+    if (attr.contains("ints") && attr["ints"].is_array()) {
+        for (const json& value : attr["ints"]) {
+            attr_ints.push_back(value.get<int64_t>());
+        }
     }
-    int op_input_size = node->input_size();
-    int op_output_size = node->output_size();
+    return attr_ints;
+}
+
+static Status ParseParamsNPUDeformableConv2D(const ge::Operator& op_src, ge::Operator& op_dest)
+{
+    // 输入与输出个数取 op_src 已挂载的个数
+    int op_input_size = static_cast<int>(GetOnnxInputCount(op_src));
+    int op_output_size = static_cast<int>(GetOnnxOutputCount(op_src));
     op_dest.DynamicInputRegister("x", op_input_size);
     op_dest.DynamicOutputRegister("y", op_output_size);
 
     op_dest.SetAttr("original_type", "npu::1::NPUDeformableConv2d");
 
     // 3.set attr if needed
-    std::vector<int> strides = {};
-    std::vector<int> pads = {};
-    std::vector<int> dilations = {1, 1, 1, 1};
+    std::vector<int32_t> strides = {};
+    std::vector<int32_t> pads = {};
+    std::vector<int32_t> dilations = {1, 1, 1, 1};
     std::string data_format = "NHWC";
     int deformable_groups = 1;
     int groups = 1;
@@ -42,39 +66,59 @@ static Status ParseParamsNPUDeformableConv2D(const Message* op_src, ge::Operator
     bool set_strides = false;
     bool set_pads = false;
 
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "strides" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            int num = attr.ints_size();
-            for (int i = 0; i < num; ++i) {
-                strides.push_back(attr.ints(i));
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            const char* attrs_cstr = attrs_string.GetString();
+            if (attrs_cstr == nullptr) {
+                return FAILED;
             }
-            set_strides = true;
-        }
-        if (attr.name() == "paddings" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            int num = attr.ints_size();
-            for (int i = 0; i < num; ++i) {
-                pads.push_back(attr.ints(i));
+            json attrs = json::parse(attrs_cstr);
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                // 逐条扫描的顺序 if 链、无 break：strides/paddings 同名重复时累加，
+                // dilations 同名重复时先清空故后者生效
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    const std::string attr_name = attr.value("name", "");
+                    // 属性 type 校验，类型与声明不符时按缺失处理
+                    const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
+                    if (attr_name == "strides" && attr_type == ATTR_TYPE_INTS) {
+                        for (const int64_t value : GetIntsFromAttr(attr)) {
+                            strides.push_back(static_cast<int32_t>(value));
+                        }
+                        set_strides = true;
+                    } else if (attr_name == "paddings" && attr_type == ATTR_TYPE_INTS) {
+                        for (const int64_t value : GetIntsFromAttr(attr)) {
+                            pads.push_back(static_cast<int32_t>(value));
+                        }
+                        set_pads = true;
+                    } else if (attr_name == "dilations" && attr_type == ATTR_TYPE_INTS) {
+                        dilations.clear();
+                        for (const int64_t value : GetIntsFromAttr(attr)) {
+                            dilations.push_back(static_cast<int32_t>(value));
+                        }
+                    } else if (attr_name == "data_format" && attr_type == ATTR_TYPE_STRING) {
+                        // GE 序列化会省略值为空的 "s" 字段，此时属性实际值为空字符串；
+                        // "s" 是 protobuf CEscape 转义文本，须还原成原始字节
+                        data_format = attr.contains("s") ? UnescapeOnnxString(attr["s"].get<std::string>()) : "";
+                    } else if (attr_name == "deformable_groups" && attr_type == ATTR_TYPE_INT) {
+                        // proto3 序列化会省略值为 0 的 "i" 字段，此时属性实际值为 0，不回落默认值
+                        deformable_groups = static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                    } else if (attr_name == "groups" && attr_type == ATTR_TYPE_INT) {
+                        groups = static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                    } else if (attr_name == "modulated" && attr_type == ATTR_TYPE_INT) {
+                        modulated = (attr.contains("i") ? attr["i"].get<int64_t>() : 0) != 0;
+                    }
+                }
             }
-            set_pads = true;
-        }
-        if (attr.name() == "dilations" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            dilations.clear();
-            int num = attr.ints_size();
-            for (int i = 0; i < num; ++i) {
-                dilations.push_back(attr.ints(i));
-            }
-        }
-        if (attr.name() == "data_format" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            data_format = attr.s();
-        }
-        if (attr.name() == "deformable_groups" && attr.type() == ge::onnx::AttributeProto::INT) {
-            deformable_groups = attr.i();
-        }
-        if (attr.name() == "groups" && attr.type() == ge::onnx::AttributeProto::INT) {
-            groups = attr.i();
-        }
-        if (attr.name() == "modulated" && attr.type() == ge::onnx::AttributeProto::INT) {
-            modulated = attr.i();
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     if (set_strides) {
@@ -90,7 +134,12 @@ static Status ParseParamsNPUDeformableConv2D(const Message* op_src, ge::Operator
         return FAILED;
     }
 
-    op_dest.SetAttr("name", node->name());
+    // 节点名取 op_src 的算子名
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
     op_dest.SetAttr("dilations", dilations);
     op_dest.SetAttr("groups", groups);
     op_dest.SetAttr("data_format", data_format);
@@ -191,7 +240,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
          ge::AscendString("ai.onnx::12::NPUDeformableConv2d"), ge::AscendString("ai.onnx::13::NPUDeformableConv2d"),
          ge::AscendString("ai.onnx::14::NPUDeformableConv2d"), ge::AscendString("ai.onnx::15::NPUDeformableConv2d"),
          ge::AscendString("ai.onnx::16::NPUDeformableConv2d")})
-    .ParseParamsFn(ParseParamsNPUDeformableConv2D)
+    .ParseParamsByOperatorFn(ParseParamsNPUDeformableConv2D)
     .ParseOpToGraphFn(ParseOpToGraphDeformableConv2D)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

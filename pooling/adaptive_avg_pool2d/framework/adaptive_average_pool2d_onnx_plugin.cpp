@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -12,31 +12,57 @@
  * \file adaptive_average_pool2d_plugin.cc
  * \brief
  */
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
-static const uint32_t ATTR_LOOP_SIZE = 2;
+using json = nlohmann::json;
 
-static Status ParseParamsAdaptiveAvgPool2d(const Message* op_src, ge::Operator& op_dest)
+static const uint32_t ATTR_LOOP_SIZE = 2;
+static const int32_t ATTR_TYPE_INTS = 7;
+
+static Status ParseParamsAdaptiveAvgPool2d(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
     std::vector<int> v_output_size = {};
     bool set_output_size_flag = false;
 
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "output_size" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            if (attr.ints_size() == ATTR_LOOP_SIZE) {
-                for (int i = 0; i < attr.ints_size(); i++) {
-                    v_output_size.push_back(attr.ints(i));
-                }
-            } else {
-                OP_LOGE(GetOpName(op_dest).c_str(), "length of output_size must be 2.");
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            const char* attrs_cstr = attrs_string.GetString();
+            if (attrs_cstr == nullptr) {
+                return FAILED;
             }
-            set_output_size_flag = true;
+            json attrs = json::parse(attrs_cstr);
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    const std::string attr_name = attr.value("name", "");
+                    // 属性 type 与算子声明不符（非 INTS）时按缺失处理，不参与解析
+                    const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
+                    if (attr_name == "output_size" && attr_type == ATTR_TYPE_INTS) {
+                        // GE 序列化空 repeated 字段时会省略 "ints" 键，键缺省等价于空列表
+                        if (attr.contains("ints") && attr["ints"].is_array() && attr["ints"].size() == ATTR_LOOP_SIZE) {
+                            for (json& value : attr["ints"]) {
+                                v_output_size.push_back(static_cast<int>(value.get<int64_t>()));
+                            }
+                        } else {
+                            OP_LOGE(GetOpName(op_dest).c_str(), "length of output_size must be 2.");
+                        }
+                        set_output_size_flag = true;
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
@@ -57,6 +83,6 @@ REGISTER_CUSTOM_OP("AdaptiveAvgPool2d")
          ge::AscendString("ai.onnx::12::AdaptiveAvgPool2d"), ge::AscendString("ai.onnx::13::AdaptiveAvgPool2d"),
          ge::AscendString("ai.onnx::14::AdaptiveAvgPool2d"), ge::AscendString("ai.onnx::15::AdaptiveAvgPool2d"),
          ge::AscendString("ai.onnx::16::AdaptiveAvgPool2d")})
-    .ParseParamsFn(ParseParamsAdaptiveAvgPool2d)
+    .ParseParamsByOperatorFn(ParseParamsAdaptiveAvgPool2d)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

@@ -27,6 +27,9 @@ COMMON_FRAMEWORK_PLUGIN_RE = re.compile(
 COMMON_FRAMEWORK_UT_RE = re.compile(
     r"^common/tests/ut/framework/test_[^/]+_onnx_plugin\.cpp$"
 )
+ONNX_PLUGIN_OP_ALIAS = {
+    "npu_fused_add_rms_norm": "fused_add_rms_norm",
+}
 
 
 class UtMatcher:
@@ -114,11 +117,8 @@ class OpApiUt(UtMatcher):
 
 class OpHostUt(UtMatcher):
     def _ut_match(self, changed_file):
-        # framework onnx 插件路径，按文件名取算子名：
-        #   common/src/framework/<op>_onnx_plugin.cpp                       （common 插件源）
-        #   common/tests/ut/framework/test_<op>_onnx_plugin.cpp             （common 插件 UT）
-        #   <category>/<op>/tests/ut/framework/test_<op>_onnx_plugin.cpp    （算子级 UT）
-        #   <category>/<op>/framework/<op>_onnx_plugin.cpp                 （算子级插件源）
+        # framework onnx 插件路径：common 集中目录按文件名取算子名；算子目录按实际目录名取，
+        # 避免 softmax_v2/softmax、dynamic_rnnv2/npu_lstm_cell 等文件名与目录名不同导致依赖图缺节点。
         m = re.search(
             r"(?:^|/)(common/src/framework|[^/]+/tests/ut/framework|[^/]+/framework)/([^/]+_onnx_plugin)\.cpp$",
             changed_file,
@@ -129,6 +129,12 @@ class OpHostUt(UtMatcher):
                 op = op[len("test_") :]
             if op.endswith("_onnx_plugin"):
                 op = op[: -len("_onnx_plugin")]
+            path_parts = changed_file.split("/")
+            if path_parts[0] == "experimental" and len(path_parts) > 3:
+                op = path_parts[2]
+            elif path_parts[0] != "common" and len(path_parts) > 2:
+                op = path_parts[1]
+            op = ONNX_PLUGIN_OP_ALIAS.get(op, op)
             self.ops.add(op)
             return True
         if self.soc_version == "default":
