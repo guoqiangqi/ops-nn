@@ -516,4 +516,48 @@ TEST_F(CTCLossV2ProtoTest, ctc_loss_v2_infer_shape_test_dynamic_batch_success)
     auto context = holder.GetContext<gert::InferShapeContext>();
     ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
 }
+
+TEST_F(CTCLossV2ProtoTest, ctc_loss_v2_infer_shape_null_input_shape_failed)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("CTCLossV2")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::InferShapeContextFaker faker;
+    faker.SetOpType("CTCLossV2").IrInstanceNum({0, 0, 0, 0}, {1, 1});
+    auto holder = faker.Build();
+    ASSERT_EQ(holder.GetContext<gert::InferShapeContext>()->GetInputShape(0), nullptr);
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(CTCLossV2ProtoTest, ctc_loss_v2_infer_shape_symbol_set_zero_failed)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("CTCLossV2")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    int N = 8;
+    int T = 16;
+
+    gert::Shape logProbsShape = {T, N, 0};
+    gert::Shape targetsShape = {N, 2};
+    gert::Shape lengthsShape = {N};
+    gert::Shape output_shape_0 = {};
+    gert::Shape output_shape_1 = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(4, 2)
+                      .IrInstanceNum({1, 1, 1, 1})
+                      .InputShapes({&logProbsShape, &targetsShape, &lengthsShape, &lengthsShape})
+                      .OutputShapes({&output_shape_0, &output_shape_1})
+                      .NodeAttrs({{"blank", Ops::NN::AnyValue::CreateFrom<int64_t>(2)}})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_FAILED);
+}
 } // namespace
