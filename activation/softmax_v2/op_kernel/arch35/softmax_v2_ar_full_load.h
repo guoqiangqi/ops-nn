@@ -198,6 +198,11 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::FirstNormCompute(int64_t ubA, _
             uint32_t sreg1 = VL_CMP;
             maskTail = AscendC::Reg::UpdateMask<half>(sreg0);
             maskAll = AscendC::Reg::UpdateMask<half>(sreg1);
+            // mask的count在行/块循环间恒定：外提一次构造，消除热循环内每块一次的PLT（UpdateMask）开销
+            uint32_t sreg2 = static_cast<uint32_t>(ubActualR - tailUbBlockSize);
+            uint32_t sreg3 = ubActualR;
+            maskMax = AscendC::Reg::UpdateMask<half>(sreg2);
+            maskSub = AscendC::Reg::UpdateMask<half>(sreg3);
 
             for (uint16_t k = 0; k < ubActualA; k++) {
                 uint32_t tailAddrPtr = k * rAligned + VL_CMP * (rLoopCount - 1);
@@ -206,9 +211,7 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::FirstNormCompute(int64_t ubA, _
                 AscendC::Reg::Max(vreg1, vreg0, vreg1, maskTail);
                 AscendC::Reg::Move<half, AscendC::Reg::MaskMergeMode::MERGING>(vreg0, vreg1, maskTail);
 
-                uint32_t sreg2 = static_cast<uint32_t>(ubActualR - tailUbBlockSize);
                 for (uint16_t i = 0; i < rLoopCountTmp; i++) {
-                    maskMax = AscendC::Reg::UpdateMask<half>(sreg2);
                     uint32_t addrPtr = i * VL_CMP + k * rAligned;
                     AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_NORM>(vreg1, xInAddr + addrPtr);
                     AscendC::Reg::Max(vreg0, vreg0, vreg1, maskMax);
@@ -217,9 +220,7 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::FirstNormCompute(int64_t ubA, _
                 AscendC::Reg::Duplicate(vreg3, vreg2, maskAll);
 
                 // 求sub和exp
-                uint32_t sreg3 = ubActualR;
                 for (uint16_t i = 0; i < rLoopCount; i++) {
-                    maskSub = AscendC::Reg::UpdateMask<half>(sreg3);
                     uint32_t addrPtr = i * VL_CMP + k * rAligned;
                     AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_NORM>(vreg1, xInAddr + addrPtr);
                     AscendC::Reg::Sub(vreg4, vreg1, vreg3, maskSub);
@@ -314,14 +315,14 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::SecondNormComputePost(const Loc
             AscendC::Reg::RegTensor<TCompute> aReg, bReg, cReg, dReg;
             AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<TCompute>(count);
             AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<TCompute, AscendC::Reg::MaskPattern::ALL>();
-            AscendC::Reg::MaskReg maskOri;
+            // 除法遍mask的count恒为r：外提一次构造，消除内层每块一次的PLT开销
+            uint32_t sregOri = static_cast<uint32_t>(oriR);
+            AscendC::Reg::MaskReg maskOri = AscendC::Reg::UpdateMask<TCompute>(sregOri);
             for (uint16_t i = 0; i < loopTimes; ++i) {
                 LoadComputeTensor(aReg, (__ubuf__ TCompute*)src + i * static_cast<uint32_t>(stride));
                 Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pMask);
                 Duplicate(cReg, bReg, pFull);
-                uint32_t sreg0 = static_cast<uint32_t>(oriR);
                 for (uint16_t j = 0; j < rLoopCount; ++j) {
-                    maskOri = AscendC::Reg::UpdateMask<TCompute>(sreg0);
                     uint32_t addrPtr = j * VL_CMP + i * oriRAligned;
                     LoadComputeTensor(dReg, ((__ubuf__ TCompute*)oriSrc + addrPtr));
                     Div(dReg, dReg, cReg, maskOri);
@@ -341,7 +342,9 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::SecondNormComputePost(const Loc
             AscendC::Reg::RegTensor<TCompute> aReg, bReg, cReg, dReg, eReg;
             AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<TCompute>(count);
             AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<TCompute, AscendC::Reg::MaskPattern::ALL>();
-            AscendC::Reg::MaskReg maskOri;
+            // 除法遍mask的count恒为r：外提一次构造，消除内层每块一次的PLT开销
+            uint32_t sregOri = static_cast<uint32_t>(oriR);
+            AscendC::Reg::MaskReg maskOri = AscendC::Reg::UpdateMask<TCompute>(sregOri);
             for (uint16_t i = 0; i < loopTimes; ++i) {
                 LoadComputeTensor(aReg, (__ubuf__ TCompute*)src0 + i * static_cast<uint32_t>(stride));
                 LoadComputeTensor(bReg, (__ubuf__ TCompute*)src1 + i * static_cast<uint32_t>(stride));
@@ -353,9 +356,7 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::SecondNormComputePost(const Loc
 #endif
                 Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
                 Duplicate(dReg, bReg, pFull);
-                uint32_t sreg0 = static_cast<uint32_t>(oriR);
                 for (uint16_t j = 0; j < rLoopCount; ++j) {
-                    maskOri = AscendC::Reg::UpdateMask<TCompute>(sreg0);
                     uint32_t addrPtr = j * VL_CMP + i * oriRAligned;
                     LoadComputeTensor(eReg, ((__ubuf__ TCompute*)oriSrc + addrPtr));
                     Div(eReg, eReg, dReg, maskOri);
@@ -402,6 +403,9 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::BinaryFoldOnce(const LocalTenso
     {
         AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<TCompute, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::UnalignRegForStore UReg;
+        // 尾块mask的count恒定：外提一次构造，消除行循环内每行一次的PLT开销
+        uint32_t tailCount = static_cast<uint32_t>(tailFoldElemCount);
+        AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<TCompute>(tailCount);
 
         for (uint16_t i = 0; i < outerLoopTimes; ++i) {
             dst = (__ubuf__ TCompute*)dstTensor.GetPhyAddr() + i * dstRowStride;
@@ -414,9 +418,7 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::BinaryFoldOnce(const LocalTenso
                 AscendC::Reg::StoreUnAlign((__ubuf__ TCompute*&)dst, dReg, UReg, 1);
             }
             for (uint16_t j = 0; j < tailFoldLoopTimes; ++j) {
-                uint32_t count = static_cast<uint32_t>(tailFoldElemCount);
                 AscendC::Reg::RegTensor<TCompute> aReg, bReg, cReg;
-                AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<TCompute>(count);
                 LoadComputeTensor(aReg, (__ubuf__ TCompute*)tailSrcA + i * outerLoopStride + j * innerLoopStride);
                 LoadComputeTensor(bReg, (__ubuf__ TCompute*)tailSrcB + i * outerLoopStride + j * innerLoopStride);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
