@@ -216,6 +216,15 @@ __aicore__ inline void GroupedQuantMaxRegbase<T, U, RoundMode>::Process()
     
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(numGroups_ * sizeof(float)), 0, 0, 0};
     DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * numGroups_], tileMaxLocal, copyParams);
+
+    // SyncAll 的跨核屏障不保证本核 MTE3 对 coreGroupMaxGm_ 的写已落盘可见，归并核可能读到
+    // 尚未写入的行而漏掉本核贡献（amax 退化为组内次大值），此处显式等待 MTE3 完成。
+    int32_t eventIDMTE3ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_V);
+    SetFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
+    WaitFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
+    int32_t eventIDMTE3ToS = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S);
+    SetFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
+    WaitFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
