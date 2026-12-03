@@ -68,7 +68,7 @@ void RunTilingCase(const std::vector<int64_t>& x1Dims, const std::vector<int64_t
                    const std::vector<int64_t>& tilingOutputDims, ge::DataType x1Dtype, ge::DataType x2Dtype,
                    ge::DataType targetDtype, float margin, const std::string& reduction, bool expectSuccess,
                    uint32_t expectReduction, int64_t expectN = 0, int64_t expectD = 0,
-                   uint32_t expectFastPath = COSINE_EMBEDDING_LOSS_GENERIC_PATH)
+                   uint32_t expectFastPath = COSINE_EMBEDDING_LOSS_GENERIC_PATH, bool omitAttrs = false)
 {
     fe::PlatFormInfos platformInfo;
     std::map<std::string, std::string> socInfos;
@@ -96,6 +96,11 @@ void RunTilingCase(const std::vector<int64_t>& x1Dims, const std::vector<int64_t
     auto workspaceSize = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
     ASSERT_NE(param, nullptr);
 
+    std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs;
+    if (!omitAttrs) {
+        attrs = {{"margin", Ops::NN::AnyValue::CreateFrom<float>(margin)},
+                 {"reduction", Ops::NN::AnyValue::CreateFrom<std::string>(reduction)}};
+    }
     auto holder = gert::TilingContextFaker()
                       .SetOpType(opType)
                       .NodeIoNum(3, 1)
@@ -108,8 +113,7 @@ void RunTilingCase(const std::vector<int64_t>& x1Dims, const std::vector<int64_t
                       .NodeInputTd(1, x2Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, targetDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"margin", Ops::NN::AnyValue::CreateFrom<float>(margin)},
-                                  {"reduction", Ops::NN::AnyValue::CreateFrom<std::string>(reduction)}})
+                      .NodeAttrs(attrs)
                       .TilingData(param.get())
                       .Workspace(workspaceSize)
                       .Build();
@@ -220,6 +224,12 @@ TEST_F(CosineEmbeddingLossArch35Tiling, invalid_mixed_x_dtype)
 {
     RunTilingCase({2, 3}, {2, 3}, {2}, {}, {}, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT32, 0.0f, "none", false,
                   REDUCTION_NONE);
+}
+
+TEST_F(CosineEmbeddingLossArch35Tiling, omitted_optional_attributes_use_defaults)
+{
+    RunTilingCase({2, 3}, {2, 3}, {2}, {1}, {2}, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, 0.0f, "mean", true,
+                  REDUCTION_MEAN, 2, 3, COSINE_EMBEDDING_LOSS_CONTIG_2D_PATH, true);
 }
 
 TEST_F(CosineEmbeddingLossArch35Tiling, invalid_target_shape)

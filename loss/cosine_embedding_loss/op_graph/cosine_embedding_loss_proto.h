@@ -24,20 +24,20 @@ namespace ge {
 * values 1 or -1. \n
 
 * @par Inputs:
-* @li x1: A Tensor. Must be one of int32, float16, float32. Broadcasting with x2 is supported.
-A2上支持8个，实际内部只支持3个
-* @li x2: A Tensor. Must be one of int32, float16, float32. Broadcasting with x1 is supported.
+* @li x1: An ND Tensor of type int32, float16, or float32. Broadcasting with x2 is supported.
+* @li x2: An ND Tensor with the same type as x1. Broadcasting with x1 is supported.
 * @li target: A Tensor of labels (+1 / -1). It broadcasts with the x1/x2 shape after axis-1 reduction. \n
 
 * @par Attributes:
-* @li margin: A Float. Should be a number from -1 to 1. Defaults to 0.
+* @li margin: A Float. Defaults to 0. The interval [-1, 1] is recommended for finite cosine scores.
+*     Tiling accepts FLOAT values outside the recommended interval.
 * @li reduction: A String. Specifies the reduction: "none", "mean", "sum". Defaults to "mean". \n
 
 * @par Outputs:
 * y: A Tensor of type float32. "none" returns the broadcast loss shape; "mean"/"sum" produce shape [1]. \n
 
-* @par Third-party framework compatibility
-* Compatible with the PyTorch operator CosineEmbeddingLoss.
+* @attention At shape inference, -1 denotes an unknown dimension and [-2] denotes unknown rank.
+* Dimension value -2 is reserved for the unknown-rank shape, and runtime dimensions must be positive.
 */
 #ifndef OPS_PROTO_DEF_COSINEEMBEDDINGLOSS
 #define OPS_PROTO_DEF_COSINEEMBEDDINGLOSS
