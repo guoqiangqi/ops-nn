@@ -277,6 +277,10 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputShapeValue()
     if (!NormCheck::CheckShapeBC(x1Shape, gammaShape, nodeName, "x1", "gamma")) {
         return false;
     }
+    if (tilingParams.hasResOut &&
+        !NormCheck::CheckShapeSame(x1Shape, context_->GetOutputShape(RES_OUT_INDEX), nodeName, "x1", "resOut")) {
+        return false;
+    }
     return true;
 }
 
@@ -297,6 +301,25 @@ bool AddRmsNormQuantRegbaseTiling::CheckOutputDtype()
             (Ops::Base::ToString(y1DataType) + " and " + Ops::Base::ToString(y2DataType)).c_str(),
             "The dtypes of y1 and y2 should be int8, fp8e4m3, fp8e5m2 or hifp8, and y1, y2 should have the same dtype");
         return false;
+    }
+    auto xDataType = context_->GetOutputDesc(X_INDEX)->GetDataType();
+    auto x1DataType = context_->GetInputDesc(X1_INDEX)->GetDataType();
+    if (xDataType != x1DataType) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            nodeName.c_str(), "x1 and x",
+            (Ops::Base::ToString(x1DataType) + " and " + Ops::Base::ToString(xDataType)).c_str(),
+            "The dtypes of x1 and x should be the same");
+        return false;
+    }
+    if (tilingParams.hasResOut) {
+        auto resOutDataType = context_->GetOutputDesc(RES_OUT_INDEX)->GetDataType();
+        if (resOutDataType != x1DataType) {
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                nodeName.c_str(), "x1 and resOut",
+                (Ops::Base::ToString(x1DataType) + " and " + Ops::Base::ToString(resOutDataType)).c_str(),
+                "The dtypes of x1 and resOut should be the same");
+            return false;
+        }
     }
     return true;
 }
@@ -541,9 +564,14 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetInputParams()
 ge::graphStatus AddRmsNormQuantRegbaseTiling::GetShapeAttrsInfo()
 {
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantRegbaseTiling GetShapeAttrsInfo.");
+    CheckOptionalInput();
+    OP_CHECK_IF(tilingParams.hasResOut && (context_->GetOutputDesc(RES_OUT_INDEX) == nullptr ||
+                                           context_->GetOutputShape(RES_OUT_INDEX) == nullptr),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName.c_str(), "resOut", "nullptr",
+                                                      "resOut shape and descriptor must exist when output_res is true"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckShapeNull(), OP_LOGE(nodeName.c_str(), "The not optional input is null."),
                 return ge::GRAPH_FAILED);
-    CheckOptionalInput();
     OP_CHECK_IF(!CheckInputShapeDim(), OP_LOGE_WITHOUT_REPORT(nodeName.c_str(), "The input shape dim is invalid."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckInputShapeValue(),
@@ -580,20 +608,17 @@ bool AddRmsNormQuantRegbaseTiling::IsCapable() { return true; }
  * @brief: Cal base UB total size
  *         totalSize = xCount      * 1 * AlignB512(N*xDtype) +
  *                     tmpBufCount * 1 * AlignB32(AlignB512(N)/(2*VL)) +
- *                     rstdCount   * 1 * AlignB32(M*sizeof(float)) +
+ *                     ubBlockSize +                              // rstd
  *                     gammaYCount * 1 * AlignB32(N*xDtype) +
  *                     QuantCount  * 1 * AlignB32(N*quantDtype)
  *                     yCount      * 1 * AlignB32(N*yDtype)
- * @param M dim Num
  * @param N dim Num
  * @return Bytes of UBSize
  */
-uint64_t AddRmsNormQuantRegbaseTiling::CalUBTotalSize(uint64_t baseM, uint64_t baseN,
-                                                      const uint32_t tilingType = TILING_TYPE_NORMAL)
+uint64_t AddRmsNormQuantRegbaseTiling::CalUBTotalSize(uint64_t baseN, const uint32_t tilingType = TILING_TYPE_NORMAL)
 {
     uint64_t b32BlockNum = tilingParams.ubBlockSize / sizeof(float);
     uint64_t b8BlockNum = tilingParams.ubBlockSize / sizeof(int8_t);
-    uint64_t baseMB32Align = Ops::Base::CeilAlign(baseM, b32BlockNum);
     uint64_t baseNB8Align = Ops::Base::CeilAlign(baseN, b8BlockNum);
     uint64_t baseNReduceAlign = Ops::Base::CeilAlign(baseN, tilingParams.xReduceAlignNum);
     uint64_t baseNDtypeAlign = Ops::Base::CeilAlign(baseN, tilingParams.xDtypeAlignNum);
@@ -616,7 +641,7 @@ uint64_t AddRmsNormQuantRegbaseTiling::CalUBTotalSize(uint64_t baseM, uint64_t b
         totalSize += 1 * baseNReduceAlign * tilingParams.xDtypeSize; // resOut (same dtype as x)
     }
     if (TILING_TYPE_NORMAL == tilingType) {
-        totalSize += 1 * baseMB32Align * sizeof(float); // rstd
+        totalSize += tilingParams.ubBlockSize; // one reusable row rstd
         if (tilingParams.hasResOut) {
             totalSize += 1 * baseNReduceAlign * sizeof(float); // xOutFp32Buf (normal kernel + hasResOut only)
         }
@@ -685,39 +710,22 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetTilingParams()
     }
 
     // 2. 全载性能模版未覆盖到的部分走原来的模版
-    tmpUBSize = CalUBTotalSize(1, tilingParams.numN);
+    tmpUBSize = CalUBTotalSize(tilingParams.numN);
     if (tmpUBSize <= tilingParams.maxUbSize) {
         tilingParams.baseN = tilingParams.numN;
-        uint64_t justNUBSize = CalUBTotalSize(0, tilingParams.baseN);
-        uint64_t rstdRemainUBSize = tilingParams.ubBlockSize;
-        uint64_t rstdCount = 1; // rstd
-        // Note: CalUBTotalSize(M, N) can be see as:
-        //       CalUBTotalSize(M, N) = rstdCount*AlignB32(M) + b*Align1(N) + c*M*Align2(N)
-        //       CalUBTotalSize(1, N) = rstdCount*ubBlockSize + b*Align1(N) + c*Align2(N)
-        //       CalUBTotalSize(0, N) = b*Align1(N)
-        // Note:
-        //       rstdCount*M*sizeof(float) + b*Align1(N) + c*M*Align2(N) ~= UBSize - rstdCount*ubBlockSize
-        //       baseM ~= (UBSize - rstdCount*ubBlockSize - b*Align1(N)) / (c*Align2(N) + rstdCount*sizeof(float))
-        //       baseM ~= (UBSize - rstdCount*ubBlockSize - CalUBTotalSize(1, N)) /
-        //                (CalUBTotalSize(1, N) - rstdCount*ubBlockSize - CalUBTotalSize(0, N) +
-        //                 rstdCount*sizeof(float))
+        // NORMAL consumes one row at a time and reuses the same rstd slot, as SPLIT does.
         tilingParams.baseM = 1;
-        if (rstdRemainUBSize + justNUBSize <= tilingParams.maxUbSize) {
-            tilingParams.baseM = (tilingParams.maxUbSize - rstdRemainUBSize - justNUBSize) /
-                                 (tmpUBSize - rstdRemainUBSize - justNUBSize + rstdCount * sizeof(float));
-            tilingParams.baseM = std::min(tilingParams.baseM, tilingParams.mPerCore);
-        }
 
         tilingParams.tilingType = TILING_TYPE_NORMAL;
         return ge::GRAPH_SUCCESS;
     }
 
     // 3. Cut n
-    tmpUBSize = CalUBTotalSize(1, tilingParams.xReduceAlignNum, TILING_TYPE_SPILT);
+    tmpUBSize = CalUBTotalSize(tilingParams.xReduceAlignNum, TILING_TYPE_SPILT);
     if (tmpUBSize <= tilingParams.maxUbSize) {
         uint64_t tmpPowerSize = tilingParams.xReduceAlignNum;
         while (tmpPowerSize * MULTI_FACTOR_2 <= tilingParams.numN &&
-               CalUBTotalSize(1, tmpPowerSize * MULTI_FACTOR_2, TILING_TYPE_SPILT) <= tilingParams.maxUbSize) {
+               CalUBTotalSize(tmpPowerSize * MULTI_FACTOR_2, TILING_TYPE_SPILT) <= tilingParams.maxUbSize) {
             tmpPowerSize *= MULTI_FACTOR_2;
         }
         tilingParams.powerSplit = tmpPowerSize;
