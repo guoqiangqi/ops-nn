@@ -167,7 +167,7 @@ private:
     void SetSplitDTiling();
     int64_t AddWeightSize(int64_t totalSize, int64_t rowFactor) const;
     int64_t CalcTotalSize(int64_t rowFactor, int64_t dFactor) const;
-    void CalcDAndRowFactorTiling(int64_t rowOnceLoop, int64_t dStep);
+    void CalcDAndRowFactorTiling(int64_t rowsPerTile, int64_t dStep);
     void SetZeroWorkloadTiling();
     void FillTilingData();
     void PrintTilingInfo();
