@@ -77,14 +77,16 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_2048) inline void GatherDim1Compu
                                                                            tilingData->perCoreNum) +
                  coreOffset;
     const int64_t axisBound = tilingData->xShape[0];
+    bool hasIndexError = false;
     for (U i = threadIdx.x + coreOffset; i < batchNum; i += blockDim.x) {
         INDEX_T indexVal = indexAddr[i];
         if (!(indexVal >= 0 && indexVal < axisBound)) [[unlikely]] {
+            hasIndexError = true;
             continue;
         }
-        
         yAddr[i] = xAddr[indexVal];
     }
+    ascendc_assert(!hasIndexError, "GatherElements index out of bounds\n");
 }
 
 template <typename X_T, typename INDEX_T, typename U, int32_t AXIS>
