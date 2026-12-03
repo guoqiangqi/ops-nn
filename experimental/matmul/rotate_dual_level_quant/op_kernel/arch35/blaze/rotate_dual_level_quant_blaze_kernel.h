@@ -97,16 +97,17 @@ __aicore__ inline void RotateDualLevelQuantBlazeKernelImpl(GM_ADDR xGM, GM_ADDR 
                                         static_cast<uint8_t>(data.ubDB),
                                         0, // rowStride (unused by this Fixpipe specialization)
                                         data.ubPitchGran};
-    const typename BlockEpilogue::Params epilogue{
+    typename BlockEpilogue::Params epilogue{
         {yGM, level1ScaleGM, problemShape, bfloat16_t{0.0f}, false, // MX alpha and needClamp (Level0 handles clipping)
          data.axis, data.roundMode, data.scaleAlg, data.dstTypeMax, data.invDstTypeMax, data.ubDB, data.splitM != 0},
         {level0ScaleGM, data.level0ScalesPerRow, data.maxRowsPerAiv, data.rotK, data.fixpipeReceiveBytes, inputPitch,
          0, // collectUbOffset (retained for compatibility)
-         data.level0ScaleUbOffset, alpha, needClamp, data.workspaceStride, RqPanels}};
+         data.level0ScaleUbOffset, alpha, needClamp, data.workspaceStride}};
 
     MatmulKernel kernel;
     using Params = typename MatmulKernel::Params;
     if constexpr (RqPanels && !EnableGrouped) {
+        epilogue.level0.rqPanels = true; // The TBMM scheduler delivers folded panels directly.
         const int64_t foldedRows = static_cast<int64_t>(data.M) * data.rotationBlocksPerRow;
         Params params{
             {foldedRows, data.rotK, data.rotK, /*batch=*/1, /*batchSplitFactor=*/1},
@@ -134,14 +135,13 @@ __aicore__ inline void RotateDualLevelQuantBlazeKernelImpl(GM_ADDR xGM, GM_ADDR 
                          false,
                          false, // transB, weightNz (untransposed ND weights)
                          sizeof(XType),
-                         static_cast<uint32_t>(data.groupListType),
-                         RqPanels ? BlockScheduler::MatrixView::BatchTransposedA : BlockScheduler::MatrixView::Matrix,
-                         data.splitM != 0};
+                         static_cast<uint32_t>(data.groupListType)};
+            scheduler.splitM = data.splitM != 0;
         } else {
             scheduler = {data.mL1,       data.level0BlockSize, data.rotK, data.mL1, data.level0BlockSize, data.rotK,
                          /*mTailCnt=*/1, /*nTailCnt=*/1};
         }
-        kernel.template Run<RqPanels>(Params{problemShape, mm, scheduler, groupListGM, epilogue});
+        kernel.template operator()<RqPanels>(Params{problemShape, mm, scheduler, groupListGM, epilogue});
     }
 }
 
