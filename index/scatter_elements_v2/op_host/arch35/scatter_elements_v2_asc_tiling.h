@@ -54,6 +54,20 @@ REGISTER_TILING_DATA_CLASS(ScatterElementsV2_3001002, ScatterElementsV2SmallShap
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_3001004, ScatterElementsV2SmallShapeTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_3001008, ScatterElementsV2SmallShapeTilingData)
 
+BEGIN_TILING_DATA_DEF(ScatterElementsV2BucketTilingData)
+TILING_DATA_FIELD_DEF(uint32_t, count);
+TILING_DATA_FIELD_DEF(uint32_t, varSize);
+TILING_DATA_FIELD_DEF(uint32_t, chunk);
+TILING_DATA_FIELD_DEF(uint32_t, ubBytes);
+TILING_DATA_FIELD_DEF(uint32_t, pitch);
+TILING_DATA_FIELD_DEF(uint32_t, sorted);
+TILING_DATA_FIELD_DEF(uint32_t, recordOffset);
+TILING_DATA_FIELD_DEF(uint32_t, auxOffset);
+TILING_DATA_FIELD_DEF(uint32_t, tempOffset);
+TILING_DATA_FIELD_DEF(uint32_t, directTile);
+END_TILING_DATA_DEF;
+REGISTER_TILING_DATA_CLASS(ScatterElementsV2_4001002, ScatterElementsV2BucketTilingData)
+
 BEGIN_TILING_DATA_DEF(ScatterElementsV2SortTilingData)
 TILING_DATA_FIELD_DEF(int64_t, indicesTotalNum);  // 索引总数 N（排序模板切核依据）
 TILING_DATA_FIELD_DEF(int64_t, keySize);          // Sort key 字节宽 2/4/8
@@ -139,10 +153,12 @@ protected:
     bool IsSortAdmittedInt() const;
     bool IsSortAdmittedFloat(int64_t aAxisCoreNum) const;
     bool CanUseSmallShapeFast() const;
-    bool CanUseBucketScatter() const;
+    bool PlanBucketScatter();
     void ComputeSmallShapeLaunch();
 
 private:
+    bool useBucket_ = false;
+    ScatterElementsV2BucketTilingData bucketPlan_;
     int16_t dim_ = 0;
     int16_t rank_ = 1;
     int64_t platformUbSize_ = 0;

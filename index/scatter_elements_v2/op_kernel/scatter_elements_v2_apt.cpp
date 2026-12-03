@@ -17,7 +17,9 @@
 #include "arch35/scatter_elements_with_sorted.h"
 #include "arch35/scatter_elements_v2_small_shape.h"
 #include "arch35/scatter_elements_v2_direct_none.h"
+#if TILING_KEY_VAR == 4001002 && ORIG_DTYPE_INDICES == DT_INT64 && ORIG_DTYPE_VAR == DT_BF16
 #include "arch35/scatter_elements_v2_bucket.h"
+#endif
 
 using namespace ScatterElements;
 
@@ -192,11 +194,10 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(4001002);
 #if TILING_KEY_VAR == 4001002
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
-    GET_TILING_DATA_WITH_STRUCT(ScatterElementsV2AscTilingData, bucketTiling, tiling);
+    GET_TILING_DATA_WITH_STRUCT(ScatterElementsV2BucketTilingData, bucketTiling, tiling);
     if (workspace != nullptr) {
         SetSysWorkspace(workspace);
-        ScatterBucket::Run(output, indices, updates, GetUserWorkspace(workspace), bucketTiling.allAxis,
-                           bucketTiling.dataAxis);
+        ScatterBucket::Run(output, indices, updates, GetUserWorkspace(workspace), bucketTiling);
     }
     return;
 #endif

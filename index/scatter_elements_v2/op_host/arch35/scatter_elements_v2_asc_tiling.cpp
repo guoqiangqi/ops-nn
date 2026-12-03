@@ -768,6 +768,7 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
         }
     }
 
+    useBucket_ = PlanBucketScatter();
     enableAdaptiveReduce_ = CanUseAdaptiveReduce(localADim, minBaseA);
     tilingData_.set_enableAdaptiveReduce(enableAdaptiveReduce_);
     tilingData_.set_dim(dim_);
@@ -806,7 +807,7 @@ bool ScatterElementsV2AscTiling::CanUseSmallShapeFast() const
 
 uint64_t ScatterElementsV2AscTiling::GetTilingKey() const
 {
-    if (CanUseBucketScatter()) {
+    if (useBucket_) {
         return ScatterBucketConfig::KEY;
     }
     uint64_t tilingKey = SCAC_ELE_DETERM_KEY_BASE;
@@ -840,26 +841,80 @@ uint64_t ScatterElementsV2AscTiling::GetTilingKey() const
     return tilingKey;
 }
 
-bool ScatterElementsV2AscTiling::CanUseBucketScatter() const
+static uint32_t BucketSortTmpBytes(uint32_t chunk)
+{
+    AscendC::SortConfig config{};
+    config.type = AscendC::SortType::RADIX_SORT;
+    config.isDescend = false;
+    config.hasSrcIndex = true;
+    config.hasDstIndex = true;
+    uint32_t maxBytes = 0;
+    uint32_t minBytes = 0;
+    ge::Shape shape({static_cast<int64_t>(chunk)});
+    GetSortMaxMinTmpSize(shape, ge::DT_UINT8, ge::DT_UINT32, false, config, maxBytes, minBytes);
+    return maxBytes;
+}
+
+bool ScatterElementsV2AscTiling::PlanBucketScatter()
 {
     using namespace ScatterBucketConfig;
-    // Fill at least one input chunk and one output bucket per core.
     if (rank_ != 1 || dtype_ != ge::DT_BF16 || indicesDtype_ != ge::DT_INT64 || reduction_ != REDUCTION_NONE ||
-        isScalarUpdates_ || isDeterministic_ || totalCoreNum_ <= 0 || allAxis_ < totalCoreNum_ * CHUNK ||
+        isScalarUpdates_ || isDeterministic_ || totalCoreNum_ <= 0 || allAxis_ < totalCoreNum_ * ATOMIC_CHUNK ||
         dataAxis_ < totalCoreNum_ * BUCKET || dataAxis_ > MAX_BUCKETS * BUCKET || allAxis_ > MAX_INT32_NUM ||
-        updatesAxis_ > MAX_INT32_NUM || platformUbSize_ < UB_BYTES + SIMT_UB_RES_SIZE + DETERM_DCACHE_SIZE) {
+        updatesAxis_ > MAX_INT32_NUM) {
         return false;
     }
     const auto* opType = context_->GetNodeType();
     auto* platform = context_->GetPlatformInfo();
-    return opType != nullptr && std::string(opType) == "ScatterElementsV2" && platform != nullptr &&
-           platform_ascendc::PlatformAscendC(platform).GetSocVersion() == platform_ascendc::SocVersion::ASCEND950;
+    if (opType == nullptr || std::string(opType) != "ScatterElementsV2" || platform == nullptr ||
+        platform_ascendc::PlatformAscendC(platform).GetSocVersion() != platform_ascendc::SocVersion::ASCEND950) {
+        return false;
+    }
+    constexpr uint32_t word = sizeof(uint32_t);
+    constexpr uint32_t align = 32;
+    constexpr uint32_t rowAlign = align / word;
+    const int64_t budget = platformUbSize_ - DETERM_DCACHE_SIZE - SIMT_UB_RES_SIZE;
+    const uint32_t buckets = (dataAxis_ + BUCKET - 1) / BUCKET;
+    const bool sorted = buckets <= UINT8_MAX && allAxis_ > USER_BYTES / word;
+    const uint32_t directTile = budget >= 2 * DIRECT_TILE * INPUT_PAIR_BYTES ? DIRECT_TILE : DIRECT_TILE / 2;
+    for (uint32_t chunk : {sorted ? SORT_CHUNK : ATOMIC_CHUNK, SMALL_CHUNK}) {
+        const uint32_t pitch = USER_BYTES / word / (chunk + buckets) / rowAlign * rowAlign;
+        const uint32_t inputBytes = 2 * MICRO * INPUT_PAIR_BYTES;
+        const uint32_t recordOffset = sorted ? chunk : std::max(inputBytes, chunk * word);
+        const uint32_t auxOffset = recordOffset + chunk * word;
+        const uint32_t tempOffset = sorted ? 2 * auxOffset : auxOffset + chunk * word;
+        const uint32_t tmpBytes = sorted ? BucketSortTmpBytes(chunk) : 2 * MAX_BUCKETS * word;
+        if (sorted && (tmpBytes == 0 || auxOffset < inputBytes)) {
+            continue;
+        }
+        // The input DMA slots, packed output and directory VF reuse storage across phases.
+        const uint64_t produceBytes = tempOffset + std::max<uint64_t>(tmpBytes, 2 * MAX_BUCKETS * word);
+        const uint32_t consumeBytes = BUCKET * sizeof(uint16_t) + (pitch + 1) * word;
+        const uint64_t bytes = Ops::Base::CeilAlign(
+            std::max<uint64_t>(produceBytes, std::max(consumeBytes, 2 * directTile * INPUT_PAIR_BYTES)),
+            static_cast<uint64_t>(align));
+        if (budget < 0 || bytes > static_cast<uint64_t>(budget)) {
+            continue;
+        }
+        bucketPlan_.set_count(allAxis_);
+        bucketPlan_.set_varSize(dataAxis_);
+        bucketPlan_.set_chunk(chunk);
+        bucketPlan_.set_ubBytes(bytes);
+        bucketPlan_.set_pitch(pitch);
+        bucketPlan_.set_sorted(sorted);
+        bucketPlan_.set_recordOffset(recordOffset);
+        bucketPlan_.set_auxOffset(auxOffset);
+        bucketPlan_.set_tempOffset(tempOffset);
+        bucketPlan_.set_directTile(directTile);
+        return true;
+    }
+    return false;
 }
 
 ge::graphStatus ScatterElementsV2AscTiling::GetWorkspaceSize()
 {
     workspaceSize_ = ASCENDC_TOOLS_WORKSPACE;
-    if (CanUseBucketScatter()) {
+    if (useBucket_) {
         workspaceSize_ += ScatterBucketConfig::USER_BYTES;
     } else if (isSortDeterm_) {
         workspaceSize_ += wsUserSize_; // 排序模板 userWs（SortLib ws + linearIdx/sorted/perm[+srcPos]）
@@ -931,8 +986,14 @@ ge::graphStatus ScatterElementsV2AscTiling::PostTiling()
         return context_->SetLocalMemorySize(ubSize_ + SIMT_UB_RES_SIZE);
     }
     int64_t localMemorySize = isSortDeterm_ ? globalSortLocalMemorySize_ : ubSize_ + SIMT_UB_RES_SIZE;
-    if (tilingKey_ == ScatterBucketConfig::KEY) {
-        localMemorySize = ScatterBucketConfig::UB_BYTES + SIMT_UB_RES_SIZE;
+    if (useBucket_) {
+        auto* raw = context_->GetRawTilingData();
+        if (raw->GetCapacity() < bucketPlan_.GetDataSize()) {
+            return ge::GRAPH_FAILED;
+        }
+        bucketPlan_.SaveToBuffer(raw->GetData(), raw->GetCapacity());
+        raw->SetDataSize(bucketPlan_.GetDataSize());
+        return context_->SetLocalMemorySize(bucketPlan_.get_ubBytes() + SIMT_UB_RES_SIZE);
     }
     auto res = context_->SetLocalMemorySize(localMemorySize);
     if (res != ge::GRAPH_SUCCESS) {

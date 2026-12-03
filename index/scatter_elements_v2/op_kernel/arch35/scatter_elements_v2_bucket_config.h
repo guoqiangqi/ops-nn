@@ -15,10 +15,13 @@
 namespace ScatterBucketConfig {
 constexpr uint32_t BUCKET = 1U << 16; // A packed record has a 16-bit target offset.
 constexpr uint32_t MAX_BUCKETS = 512;
-constexpr uint32_t CHUNK = 1U << 14;
+constexpr uint32_t ATOMIC_CHUNK = 1U << 14;
+constexpr uint32_t SORT_CHUNK = 11264;
+constexpr uint32_t SMALL_CHUNK = 8192;
+constexpr uint32_t MICRO = 2048;
+constexpr uint32_t DIRECT_TILE = 8192;
+constexpr uint32_t INPUT_PAIR_BYTES = sizeof(int64_t) + sizeof(uint16_t);
 constexpr uint32_t USER_BYTES = 32U << 20;
-constexpr uint32_t SCR = CHUNK * sizeof(uint32_t);
-constexpr uint32_t UB_BYTES = 3 * SCR + 2 * MAX_BUCKETS * sizeof(uint32_t);
 constexpr uint32_t KEY = 4001002;
 } // namespace ScatterBucketConfig
 #endif // SCATTER_ELEMENTS_V2_BUCKET_CONFIG_H_
