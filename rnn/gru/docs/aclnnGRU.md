@@ -173,7 +173,7 @@ aclnnStatus aclnnGRU(
     <tr>
       <td>numLayers（int64_t）</td>
       <td>输入</td>
-      <td>表示GRU的堆叠层数，对应公式中的 $L$。</td>
+      <td>表示GRU的堆叠层数，对应公式中的 $L$。<br/>取值非法（numLayers &lt; 1）时在GetWorkspaceSize入口以161002（ACLNN_ERR_PARAM_INVALID）拒绝，定长与不定长模式一致。</td>
       <td>取值范围为大于等于1的整数。</td>
       <td>-</td>
       <td>-</td>
@@ -335,11 +335,11 @@ aclnnStatus aclnnGRU(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的input、params、output或hy是空指针，或训练模式下rOut、zOut、nOut、hnOut、hOut是空指针。</td>
+      <td>传入的input、params、output或hy是空指针，训练模式下rOut、zOut、nOut、hnOut、hOut是空指针，或params及训练模式下的门控输出列表中存在空元素。</td>
     </tr>
     <tr>
-      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="10">161002</td>
+      <td rowspan="14">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="14">161002</td>
       <td>input、params中元素、hx、output、hy或训练模式下的门控输出数据类型不在支持范围内（仅支持FLOAT32、FLOAT16）；batchSizes数据类型不是INT64。</td>
     </tr>
     <tr>
@@ -355,7 +355,10 @@ aclnnStatus aclnnGRU(
       <td>input维度与模式不匹配：batchSizes为空指针时input必须为3维，batchSizes非空指针时input必须为2维。</td>
     </tr>
     <tr>
-      <td>input的序列长度T小于等于0。</td>
+      <td>input的序列长度T小于等于0（仅定长模式；不定长模式由batchSizes长度隐含T>0）。</td>
+    </tr>
+    <tr>
+      <td>numLayers小于1。</td>
     </tr>
     <tr>
       <td>params中权重维度不是2维，或偏置维度不是1维。</td>
@@ -368,6 +371,15 @@ aclnnStatus aclnnGRU(
     </tr>
     <tr>
       <td>不定长模式下batchSizes为非空指针但元素数为0、batch数不大于0、input第0维sum(batch_size)超过time_step*batch_size，或bidirection为True时output最后一维不是偶数。</td>
+    </tr>
+    <tr>
+      <td>定长模式下bidirection为true时output最后一维不是偶数。</td>
+    </tr>
+    <tr>
+      <td>input或params的维度为负值。</td>
+    </tr>
+    <tr>
+      <td>定长模式下timeStep、batch、inputSize、hiddenSize或totalSteps（timeStep*batch）任一轴值超过INT32_MAX（2^31-1）。MM分块参数（M/N/K）与GM偏移均为int32，超限会截断为负值导致越界；各轴独立报错便于定位。不定长模式下对timeStep、inputSize、hiddenSize、totalSteps同样生效。</td>
     </tr>
   </tbody></table>
 
@@ -413,7 +425,6 @@ aclnnStatus aclnnGRU(
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
-
 ## 约束说明
 
 - 确定性计算：
