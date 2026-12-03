@@ -18,6 +18,7 @@
 #include "kernel_run_context_facker.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+#include "runtime/infer_shape_range_context.h"
 #include "ut_op_common.h"
 #include "../../../op_graph/sparse_segment_sum_proto.h"
 
@@ -280,4 +281,143 @@ TEST_F(SparseSegmentSumInfershapeTest, sparse_segment_sum_inferdtype_pass_throug
     ASSERT_NE(context, nullptr);
     ASSERT_EQ(inferDtypeFunc(context), ge::GRAPH_SUCCESS);
     EXPECT_EQ(context->GetOutputDataType(kOutputIndex), ge::DT_UINT64);
+}
+
+namespace {
+constexpr size_t kIndicesInputIndex = 1;
+constexpr size_t kSegmentIdsInputIndex = 2;
+constexpr int64_t kSegmentIdsNum = 4;
+
+struct SparseSegmentSumRangeCase {
+    int64_t segmentIdsData[kSegmentIdsNum] = {0, 1, 1, 5};
+    int32_t segmentIdsInt32Data[kSegmentIdsNum] = {0, 0, 2, 3};
+
+    gert::Tensor xTensor = {{{}, {}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}}, gert::kOnHost, ge::DT_FLOAT, nullptr};
+    gert::Tensor indicesTensor = {
+        {{kSegmentIdsNum}, {kSegmentIdsNum}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}}, gert::kOnHost, ge::DT_INT32, nullptr};
+    gert::Tensor segmentIdsTensor = {
+        {{kSegmentIdsNum}, {kSegmentIdsNum}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}}, gert::kOnHost, ge::DT_INT64, nullptr};
+
+    gert::Shape xMin{8, 16};
+    gert::Shape xMax{8, 16};
+    gert::Shape indicesMin{kSegmentIdsNum};
+    gert::Shape indicesMax{kSegmentIdsNum};
+    gert::Shape segmentIdsMin{kSegmentIdsNum};
+    gert::Shape segmentIdsMax{kSegmentIdsNum};
+    gert::Shape yMin{};
+    gert::Shape yMax{};
+
+    gert::Range<gert::Tensor> xTensorRange = {&xTensor, &xTensor};
+    gert::Range<gert::Tensor> indicesTensorRange = {&indicesTensor, &indicesTensor};
+    gert::Range<gert::Tensor> segmentIdsTensorRange = {&segmentIdsTensor, &segmentIdsTensor};
+    gert::Range<gert::Shape> xRange = {&xMin, &xMax};
+    gert::Range<gert::Shape> indicesRange = {&indicesMin, &indicesMax};
+    gert::Range<gert::Shape> segmentIdsRange = {&segmentIdsMin, &segmentIdsMax};
+    gert::Range<gert::Shape> yRange = {&yMin, &yMax};
+
+    auto BuildContext()
+    {
+        return gert::InferShapeRangeContextFaker()
+            .IrInputNum(kInputNum)
+            .NodeIoNum(kInputNum, kOutputNum)
+            .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(kIndicesInputIndex, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(kSegmentIdsInputIndex, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(kOutputIndex, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .InputShapeRanges({&xRange, &indicesRange, &segmentIdsRange})
+            .OutputShapeRanges({&yRange})
+            .InputTensorsRange({&xTensorRange, &indicesTensorRange, &segmentIdsTensorRange})
+            .Build();
+    }
+};
+
+void ExpectRange(SparseSegmentSumRangeCase& rangeCase, ge::graphStatus expectedStatus, const gert::Shape& expectedMin,
+                 const gert::Shape& expectedMax)
+{
+    auto inferShapeRangeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("SparseSegmentSum")->infer_shape_range;
+    ASSERT_NE(inferShapeRangeFunc, nullptr);
+    auto holder = rangeCase.BuildContext();
+    auto context = holder.GetContext<gert::InferShapeRangeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(inferShapeRangeFunc(context), expectedStatus);
+    if (expectedStatus != ge::GRAPH_SUCCESS) {
+        return;
+    }
+    EXPECT_EQ(*context->GetOutputShapeRange(kOutputIndex)->GetMin(), expectedMin);
+    EXPECT_EQ(*context->GetOutputShapeRange(kOutputIndex)->GetMax(), expectedMax);
+}
+} // namespace
+
+TEST_F(SparseSegmentSumInfershapeTest, sparse_segment_sum_infershape_range_const_int64_segment_ids)
+{
+    SparseSegmentSumRangeCase rangeCase;
+    rangeCase.segmentIdsTensor.SetData(gert::TensorData(rangeCase.segmentIdsData, nullptr));
+    rangeCase.xMin = gert::Shape({8, 16, 32});
+    rangeCase.xMax = gert::Shape({8, 32, 32});
+    ExpectRange(rangeCase, ge::GRAPH_SUCCESS, gert::Shape({6, 16, 32}), gert::Shape({6, 32, 32}));
+}
+
+TEST_F(SparseSegmentSumInfershapeTest, sparse_segment_sum_infershape_range_const_int32_segment_ids)
+{
+    SparseSegmentSumRangeCase rangeCase;
+    rangeCase.segmentIdsTensor.SetDataType(ge::DT_INT32);
+    rangeCase.segmentIdsTensor.SetData(gert::TensorData(rangeCase.segmentIdsInt32Data, nullptr));
+    rangeCase.xMin = gert::Shape({8});
+    rangeCase.xMax = gert::Shape({8});
+    ExpectRange(rangeCase, ge::GRAPH_SUCCESS, gert::Shape({4}), gert::Shape({4}));
+}
+
+TEST_F(SparseSegmentSumInfershapeTest, sparse_segment_sum_infershape_range_non_const_segment_ids)
+{
+    SparseSegmentSumRangeCase rangeCase;
+    ExpectRange(rangeCase, ge::GRAPH_SUCCESS, gert::Shape({1, 16}), gert::Shape({-1, 16}));
+}
+
+TEST_F(SparseSegmentSumInfershapeTest, sparse_segment_sum_infershape_range_non_const_segment_ids_may_be_empty)
+{
+    SparseSegmentSumRangeCase rangeCase;
+    rangeCase.segmentIdsMin = gert::Shape({0});
+    ExpectRange(rangeCase, ge::GRAPH_SUCCESS, gert::Shape({0, 16}), gert::Shape({-1, 16}));
+}
+
+TEST_F(SparseSegmentSumInfershapeTest, sparse_segment_sum_infershape_range_dynamic_segment_ids)
+{
+    SparseSegmentSumRangeCase rangeCase;
+    rangeCase.segmentIdsMin = gert::Shape({-1});
+    rangeCase.segmentIdsMax = gert::Shape({-1});
+    ExpectRange(rangeCase, ge::GRAPH_SUCCESS, gert::Shape({0, 16}), gert::Shape({-1, 16}));
+}
+
+TEST_F(SparseSegmentSumInfershapeTest, sparse_segment_sum_infershape_range_empty_segment_ids)
+{
+    SparseSegmentSumRangeCase rangeCase;
+    rangeCase.indicesMin = gert::Shape({0});
+    rangeCase.indicesMax = gert::Shape({0});
+    rangeCase.segmentIdsMin = gert::Shape({0});
+    rangeCase.segmentIdsMax = gert::Shape({0});
+    ExpectRange(rangeCase, ge::GRAPH_SUCCESS, gert::Shape({0, 16}), gert::Shape({0, 16}));
+}
+
+TEST_F(SparseSegmentSumInfershapeTest, sparse_segment_sum_infershape_range_unknown_rank_x)
+{
+    SparseSegmentSumRangeCase rangeCase;
+    rangeCase.xMin = gert::Shape({-2});
+    rangeCase.xMax = gert::Shape({-2});
+    ExpectRange(rangeCase, ge::GRAPH_SUCCESS, gert::Shape({1}), gert::Shape({-1}));
+}
+
+TEST_F(SparseSegmentSumInfershapeTest, sparse_segment_sum_infershape_range_failed_when_x_is_scalar)
+{
+    SparseSegmentSumRangeCase rangeCase;
+    rangeCase.xMin = gert::Shape({});
+    rangeCase.xMax = gert::Shape({});
+    ExpectRange(rangeCase, ge::GRAPH_FAILED, gert::Shape({}), gert::Shape({}));
+}
+
+TEST_F(SparseSegmentSumInfershapeTest, sparse_segment_sum_infershape_range_failed_when_segment_ids_not_1d)
+{
+    SparseSegmentSumRangeCase rangeCase;
+    rangeCase.segmentIdsMin = gert::Shape({2, 2});
+    rangeCase.segmentIdsMax = gert::Shape({2, 2});
+    ExpectRange(rangeCase, ge::GRAPH_FAILED, gert::Shape({}), gert::Shape({}));
 }
