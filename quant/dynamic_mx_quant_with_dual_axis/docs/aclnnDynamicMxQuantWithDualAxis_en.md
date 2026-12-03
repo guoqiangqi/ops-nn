@@ -333,7 +333,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxis(
 
 ## Constraints
 
- - When x is of type FLOAT32: the destination types support FLOAT8_E4M3FN/FLOAT8_E5M2/FLOAT4_E2M1/FLOAT4_E1M2; scaleAlg follows the valid values of the destination dtype (FP8 supports 0/1, FLOAT4_E2M1 supports 0/2, FLOAT4_E1M2 only 0), all true fp32; when scaleAlg=2 the block scale is computed in FP32 precision.
+ - When x is of type FLOAT32: the destination types support FLOAT8_E4M3FN/FLOAT8_E5M2/FLOAT4_E2M1/FLOAT4_E1M2; scaleAlg follows the valid values of the destination dtype (FP8 supports 0/1, FLOAT4_E2M1 and FLOAT4_E1M2 only support 0), all true fp32.
 
  - The shape constraints for x, mxscale1Out, and mxscale2Out are as follows:
     - rank(mxscale1Out) = rank(x) + 1.

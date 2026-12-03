@@ -47,7 +47,6 @@ struct DynamicMxQuantWithDualAxisTilingParam {
     int64_t dimNeg1Tail{0};
     int64_t groupPerUb{0};
     int64_t bytesOfInputType{2};
-    int64_t bytesOfReciprocal{2};
     int64_t totalTaskNum{0};
     int64_t blockPerHeadCore{0};
     int64_t blockPerTailCore{0};
@@ -91,7 +90,7 @@ private:
     void SetTilingKey();
     void SetTilingData() const;
     void PrintTilingData() const;
-    void SplitCore(int64_t blockW, int64_t blockSize);
+    ge::graphStatus SplitCore(int64_t blockW, int64_t blockSize);
 
     RoundModeList GetRoundMode(const std::string& roundMode) const;
 

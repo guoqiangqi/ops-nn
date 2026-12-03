@@ -151,10 +151,10 @@ def _mx_calculate_share_exp(fp_array, scale_axis, mx_ele_dtype):
     ele_emax = int(np.log2(max_norm))
     fp_abs_max = np.max(np.abs(fp_array), axis=scale_axis, keepdims=True)
     if fp_array.dtype.name == "float32":
-        # fp32 输入：逐位提取指数，避免 log2 在 2 的幂附近的舍入误差
+        # fp32 输入：逐位提取指数，避免 log2 在 2 的幂附近的舍入误差；inf/nan 块与 fp16/bf16 路径一致取 NaN scale
         bits = np.ascontiguousarray(fp_abs_max, dtype=np.float32).view(np.uint32)
         e = (bits >> np.uint32(23)).astype(np.int32)
-        res = (np.where(e == 255, 128, np.where(e == 0, -127, e - 127)).astype(np.float32)
+        res = (np.where(e == 255, np.float32("inf"), np.where(e == 0, -127, e - 127)).astype(np.float32)
                - np.float32(ele_emax))
         res[np.asarray(fp_abs_max) == 0] = -float("inf")
         return res
@@ -316,13 +316,13 @@ def _mx_quantize(
         raise RuntimeError(
             f"Input tensor to be quantized should be numpy array. But got {type(fp_array)}"
         )
+    if fp_array.dtype.name == "float64":
+        # ttk --golden-mode Promote 会把 fp32 抬成 float64，这里降回 float32 按算子口径计算
+        fp_array = fp_array.astype("float32")
     if fp_array.dtype.name not in ("bfloat16", "float16", "float32"):
         raise RuntimeError(
             f"Dtype of input tensor to be quantized is not supported: {fp_array.dtype.name}"
         )
-    if fp_array.dtype.name == "float64":
-        # ttk --golden-mode Promote 会把 fp32 抬成 float64，这里降回 float32 按算子口径计算
-        fp_array = fp_array.astype("float32")
     if mx_ele_dtype not in (
         "float4_e2m1",
         "float4_e1m2",

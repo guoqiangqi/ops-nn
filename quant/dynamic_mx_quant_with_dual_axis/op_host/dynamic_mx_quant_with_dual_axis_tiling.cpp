@@ -122,9 +122,6 @@ ge::graphStatus DynamicMxQuantWithDualAxisTiling::GetAttr()
                                                       "The value of scale_alg must be 0, 1, or 2"),
                 return ge::GRAPH_FAILED);
 
-    // fp32 输入：支持 scale_alg=0(OCP) / 1(cuBLAS, 仅FP8) / 2(DynamicDtypeRange, 仅FP4_E2M1，按 FP32 精度算 scale)
-    // scale_alg 与 dst 的合法性由下方通用校验覆盖。
-
     // scaleAlg=1 仅支持 FP8 类型 (Ceil rounding algorithm)
     OP_CHECK_IF(tilingParams.scaleAlg == 1 && yDtype == ge::DT_FLOAT4_E2M1,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -197,9 +194,6 @@ ge::graphStatus DynamicMxQuantWithDualAxisTiling::CheckDtype() const
                     "The dtype of y must be DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, or DT_FLOAT8_E5M2"),
                 return ge::GRAPH_FAILED);
 
-    // fp32 输入支持 FP8(E4M3/E5M2) 与 FP4(E2M1/E1M2) 输出；FP4 仅允许 scale_alg=0
-    // （alg2/alg1 对 fp32 已在上方拒绝，故此处 fp32+FP4 实际只剩 alg0 可达）
-
     auto outputMxScalePtr = context_->GetOutputDesc(INDEX_OUTPUT_SCALE1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputMxScalePtr);
     auto scaleDtype = outputMxScalePtr->GetDataType();
@@ -222,9 +216,6 @@ ge::graphStatus DynamicMxQuantWithDualAxisTiling::CheckShape() const
                                                          std::to_string(static_cast<int64_t>(xShape.GetDimNum())),
                                                          "The shape dim of x must be greater than or equal to 2"),
                 return ge::GRAPH_FAILED);
-
-    // 与单轴 DynamicMxQuant / DynamicBlockMxQuant 对齐：fp32 不对量化轴长度额外设限
-    // （block 恒为 32，尾块按补齐处理），此处不再校验 -1/-2 轴 >= 32。
 
     auto outputYPtr = context_->GetOutputDesc(INDEX_OUTPUT_Y1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputYPtr);
@@ -332,48 +323,47 @@ ge::graphStatus DynamicMxQuantWithDualAxisTiling::MergeAxis()
 }
 
 // 切块
-void DynamicMxQuantWithDualAxisTiling::SplitCore(int64_t blockW, int64_t blockSize)
+ge::graphStatus DynamicMxQuantWithDualAxisTiling::SplitCore(int64_t blockW, int64_t blockSize)
 {
     uint64_t xUbSize = blockSize * BLOCK_PER_GROUP * blockW * tilingParams.bytesOfInputType;
     uint64_t y1UbSize = blockSize * BLOCK_PER_GROUP * blockW * MAX_BYTES_OF_OUTPUT_TYPE;
     uint64_t y2UbSize = blockSize * BLOCK_PER_GROUP * blockW * MAX_BYTES_OF_OUTPUT_TYPE;
-    uint64_t scale2Tmp = BLOCK_PER_GROUP * blockW * tilingParams.bytesOfReciprocal;
+    uint64_t scale2Tmp = BLOCK_PER_GROUP * blockW * BYTES_OF_INPUT_TYPE;
     uint64_t scale1Tmp = blockSize * BLOCK_PER_GROUP *
-                         Ops::Base::CeilAlign(Ops::Base::CeilDiv(blockW, blockSize), blockSize) *
-                         tilingParams.bytesOfReciprocal;
+                         Ops::Base::CeilAlign(Ops::Base::CeilDiv(blockW, blockSize), blockSize) * BYTES_OF_INPUT_TYPE;
     uint64_t scale2UbSize = BLOCK_PER_GROUP * blockW * UINT8_BYTES_SIZE;
     uint64_t scale1UbSize = blockSize * BLOCK_PER_GROUP *
                             Ops::Base::CeilAlign(Ops::Base::CeilDiv(blockW, blockSize), blockSize) * UINT8_BYTES_SIZE;
     uint64_t tmpscale2UbSize = scale2Tmp;
-    tilingParams.groupPerUb = (tilingParams.ubSize - RESERVED_UB_SIZE) / N_BUFFER /
-                              (xUbSize + y1UbSize + y2UbSize + scale2Tmp + scale1Tmp + scale2UbSize + scale1UbSize +
-                               tmpscale2UbSize);
-    if (tilingParams.groupPerUb < 1) {
-        tilingParams.groupPerUb = 1;
-    }
+    uint64_t ubPerGroup = xUbSize + y1UbSize + y2UbSize + scale2Tmp + scale1Tmp + scale2UbSize + scale1UbSize +
+                          tmpscale2UbSize;
+    OP_CHECK_IF(
+        (tilingParams.ubSize - RESERVED_UB_SIZE) / N_BUFFER < ubPerGroup,
+        OP_LOGE(context_->GetNodeName(), "ub not enough, need %ld bytes per group.", static_cast<int64_t>(ubPerGroup)),
+        return ge::GRAPH_FAILED);
+    tilingParams.groupPerUb = (tilingParams.ubSize - RESERVED_UB_SIZE) / N_BUFFER / ubPerGroup;
 
     tilingParams.splitBlockH = BLOCK_PER_GROUP * blockSize * tilingParams.groupPerUb;
     tilingParams.dimNeg2SplitBlockNum = Ops::Base::CeilDiv(tilingParams.dimNeg2, tilingParams.splitBlockH);
     tilingParams.dimNeg1BlockNum = Ops::Base::CeilDiv(tilingParams.dimNeg1, blockW);
     tilingParams.totalTaskNum = tilingParams.dim0 * tilingParams.dimNeg2SplitBlockNum * tilingParams.dimNeg1BlockNum;
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus DynamicMxQuantWithDualAxisTiling::SetTilingParams()
 {
     MergeAxis();
 
-    // 按输入 dtype 取元素字节：fp32=4，fp16/bf16=2；reciprocal 中间量按 dtype 同步（fp32 输入用 4 字节载体）
+    // 输入元素字节数：fp32 为 4（直接存放在 float 中转 buffer），fp16/bf16 为 2
     auto inputXPtr = context_->GetInputDesc(INDEX_INPUT_X);
     auto xDtype = (inputXPtr != nullptr) ? inputXPtr->GetDataType() : ge::DT_BF16;
-    bool isFp32Input = (INPUT_FP32_DTYPE_SET.count(xDtype) != 0);
-    // fp32 输入：UB 内需同时容纳 fp32 中转(4B) + RINT bf16 计算(2B) + TRUNC bf16 scale(2B) = 8B/元素
-    tilingParams.bytesOfInputType = isFp32Input ? (BYTES_OF_INPUT_TYPE_FP32 + DIGIT_TWO * BYTES_OF_INPUT_TYPE) :
-                                                  BYTES_OF_INPUT_TYPE;
-    tilingParams.bytesOfReciprocal = BYTES_OF_INPUT_TYPE;
+    tilingParams.bytesOfInputType = (INPUT_FP32_DTYPE_SET.count(xDtype) != 0) ? BYTES_OF_INPUT_TYPE_FP32 :
+                                                                                BYTES_OF_INPUT_TYPE;
 
     tilingParams.blockSize = BLOCK_SIZE;
     tilingParams.blockW = DIGIT_256;
-    SplitCore(tilingParams.blockW, tilingParams.blockSize);
+    OP_CHECK_IF(SplitCore(tilingParams.blockW, tilingParams.blockSize) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context_->GetNodeName(), "SplitCore failed."), return ge::GRAPH_FAILED);
     tilingParams.dimNeg2Tail = tilingParams.dimNeg2 % tilingParams.splitBlockH == 0 ?
                                    tilingParams.splitBlockH :
                                    tilingParams.dimNeg2 % tilingParams.splitBlockH;
