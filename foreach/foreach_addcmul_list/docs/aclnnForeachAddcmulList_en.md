@@ -270,6 +270,7 @@ aclnnStatus aclnnForeachAddcmulList(
 
 ## Constraints
 
+- The number of tensors in a single tensor list of x1, x2, x3, or out cannot exceed 256.
 - Deterministic computation:
   - aclnnForeachAddcmulList defaults to a deterministic implementation.
 
