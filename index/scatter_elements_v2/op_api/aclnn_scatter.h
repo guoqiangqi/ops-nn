@@ -96,7 +96,7 @@ ACLNN_API aclnnStatus aclnnScatterValueGetWorkspaceSize(const aclTensor* self, i
                                                         uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
- * @brief: aclnnScatter的第二段接口，用于执行计算
+ * @brief: aclnnScatterValue的第二段接口，用于执行计算
  *
  * 算子功能： 对输入Tensor完成scatter操作
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
