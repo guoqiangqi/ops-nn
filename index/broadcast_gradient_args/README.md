@@ -105,6 +105,37 @@
 - y1和y2为动态shape输出，输出内存需按max(x1长度, x2长度)预分配，实际输出元素数可能小于此值。
 - x1和x2的数据类型需一致，y1和y2的数据类型需与x1一致，仅支持INT32、INT64。
 
+## 构建与运行
+
+以下步骤在算子仓根目录执行，环境以 CANN 9.3.0 + Ascend 950PR/950DT 为例。
+
+1. 编译并安装算子包：
+
+   ```bash
+   source /usr/local/Ascend/cann/set_env.sh
+   bash build.sh --pkg --ops=broadcast_gradient_args
+   ./build_out/*.run --quiet   # 安装到当前 CANN 的 vendors 目录
+   ```
+
+2. 编译样例（以 aclnn 样例为例，GEIR 样例仅需把源文件换成 `test_geir_broadcast_gradient_args.cpp`）：
+
+   ```bash
+   g++ -std=c++17 examples/test_aclnn_broadcast_gradient_args.cpp -o test_aclnn_bga \
+       -I${ASCEND_HOME_PATH}/include -I${ASCEND_HOME_PATH}/include/aclnnop \
+       -L${ASCEND_HOME_PATH}/lib64 -lascendcl -lnnopbase -lcust_opapi
+   ```
+
+3. 运行：
+
+   ```bash
+   export LD_LIBRARY_PATH=${ASCEND_HOME_PATH}/lib64:${LD_LIBRARY_PATH}
+   ./test_aclnn_bga
+   ```
+
+   期望输出：`y1` 为 `[1, 3]`、`y2` 为 `[2, 4]`，并打印 `=== Test PASSED ===`；非 950 产品上样例打印 `Test SKIPPED` 并以非零码退出。
+
+4. 支持的通路：本算子当前交付 **aclnn** 与 **图模式（GEIR）** 两条通路；未提供 Torch/ONNX 注册。
+
 ## 调用说明
 
 | 调用方式 | 样例代码                                                                   | 说明                                                           |
