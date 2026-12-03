@@ -58,12 +58,9 @@ English | [简体中文](./README.md)
 - BFLOAT16 is supported only by <term>Ascend 950PR&950DT products</term>. The data types supported by other products are FLOAT16 and FLOAT.
 - When $B$ or $N$ of xyz1 is 0 (both point sets are empty at the same time), dist1, dist2, idx1, and idx2 output the corresponding empty tensors, and the operator returns normally.
 - When coordinate values contain inf or nan, they participate in comparison and propagation according to IEEE rules, and no interception is performed.
-- On <term>Ascend 950PR&950DT products</term>, for nonempty inputs, `N - 1` must fit in INT32 and `2 × B × N × bytes per element` must fit in INT64.
 
 ## Invocation Description
 
 | Invocation method | Sample code | Description |
 | -------- | -------- | ---- |
 | Graph-mode invocation | [test_geir_chamfer_distance.cpp](examples/test_geir_chamfer_distance.cpp) | Calls the ChamferDistance operator through graph construction with the [operator IR](./op_graph/chamfer_distance_proto.h). |
-
-Three-way comparison requires PyTorch3D with `pytorch3d.ops.knn_points` on the Torch endpoint. Use `--compare close` for two-way comparison.

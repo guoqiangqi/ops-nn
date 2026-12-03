@@ -56,12 +56,9 @@
 - BFLOAT16仅<term>Ascend 950PR&950DT系列产品</term>支持，其余产品的数据类型支持FLOAT16、FLOAT。
 - xyz1的$B$或$N$为0时（两组点集同时为空），dist1、dist2、idx1、idx2输出对应的空Tensor，算子正常返回。
 - 坐标取值含inf或nan时，按IEEE规则参与比较与传播，不做拦截。
-- <term>Ascend 950PR&950DT系列产品</term>的非空输入要求`N - 1`能用INT32表示，且`2 × B × N × 每元素字节数`能用INT64表示。
 
 ## 调用说明
 
 | 调用方式 | 样例代码 | 说明 |
 | -------- | -------- | ---- |
 | 图模式调用 | [test_geir_chamfer_distance.cpp](examples/test_geir_chamfer_distance.cpp) | 通过[算子IR](./op_graph/chamfer_distance_proto.h)构图方式调用ChamferDistance算子。 |
-
-三方比对要求Torch端点安装提供`pytorch3d.ops.knn_points`的PyTorch3D。两方比对可使用`--compare close`。
