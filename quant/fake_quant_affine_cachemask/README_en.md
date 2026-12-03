@@ -15,6 +15,8 @@ English | [简体中文](./README.md)
 |<term>Kirin X90 processor series products</term>|√|
 |<term>Kirin 9030 processor series products</term>|√|
 
+> Note: This operator supports Ascend 960DT/Ascend 960PR (`ascend960dt`/`ascend960pr`, DAV_9201/DAV_9202) and shares the same arch35 implementation with Ascend 950/Ascend 350.
+
 ## Function
 
 - Operator function: For the input data x, performs fake quantization on the input x along the specified axis using scale and zero_point, updates the value range of the fake quantization output according to quant_min and quant_max, and finally returns the result y and the corresponding position mask mask.

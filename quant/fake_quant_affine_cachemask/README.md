@@ -13,6 +13,8 @@
 |<term>kirin X90处理器系列产品</term>|√|
 |<term>kirin 9030处理器系列产品</term>|√|
 
+> 说明：算子已适配 Ascend 960DT/Ascend 960PR（`ascend960dt`/`ascend960pr`，DAV_9201/DAV_9202），与 Ascend 950/Ascend 350 共用同一套 arch35 实现。
+
 ## 功能说明
 
 - 算子功能：对于输入数据x，使用scale和zero_point对输入x在指定轴axis上进行伪量化处理，并根据quant_min和quant_max对伪量化输出进行值域更新，最终返回结果y及对应位置掩码mask。

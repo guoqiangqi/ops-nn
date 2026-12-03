@@ -13,6 +13,8 @@ English | [简体中文](./README.md)
 |Atlas inference products|√|
 |Atlas training products|√|
 
+> Note: This operator supports Ascend 960DT/Ascend 960PR (`ascend960dt`/`ascend960pr`, DAV_9201/DAV_9202) and shares the same arch35 implementation with Ascend 950/Ascend 350.
+
 ## Function
 
 BatchNormGradExt2 computes the backward gradients of BatchNorm, and outputs the input gradient, scale gradient, offset gradient, and auxiliary outputs.

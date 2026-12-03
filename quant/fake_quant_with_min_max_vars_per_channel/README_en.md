@@ -13,6 +13,8 @@ English | [简体中文](./README.md)
 | <term>Atlas inference products</term>                              |    ×     |
 | <term>Atlas training products</term>                              |    ×     |
 
+> Note: This operator supports Ascend 960DT/Ascend 960PR (`ascend960dt`/`ascend960pr`, DAV_9201/DAV_9202) and shares the same arch35 implementation with Ascend 950/Ascend 350.
+
 ## Function
 
 - Operator function: performs per-channel fake quantization on the input `x`. Each channel along the last axis (the channel axis) independently performs the nudge quantize-dequantize operation using its own `min[c]`/`max[c]`. The difference from the per-tensor version (FakeQuantWithMinMaxVars) is that each channel has independent quantization parameters, which better adapts to the differences in the value ranges of different channels and significantly improves the weight quantization accuracy.

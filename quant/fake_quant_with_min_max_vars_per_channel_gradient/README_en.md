@@ -13,6 +13,8 @@ English | [简体中文](./README.md)
 | <term>Atlas inference products</term>                              |    ×     |
 | <term>Atlas training products</term>                              |    ×     |
 
+> Note: This operator supports Ascend 960DT/Ascend 960PR (`ascend960dt`/`ascend960pr`, DAV_9201/DAV_9202) and shares the same arch35 implementation with Ascend 950/Ascend 350.
+
 ## Function
 
 - Operator function: FakeQuantWithMinMaxVarsPerChannelGradient is the backward gradient operator of FakeQuantWithMinMaxVarsPerChannel, used for backpropagation in per-channel quantization-aware training (QAT). It builds a 0/1 mask from the per-channel nudged `nudgedMin[c]`/`nudgedMax[c]`, performs multiplicative gating on the gradients (Straight-Through Estimator), and also computes the per-channel sums of out-of-range gradients of `min`/`max`.

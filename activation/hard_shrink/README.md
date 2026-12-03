@@ -11,6 +11,8 @@
 |  <term>Atlas推理系列产品</term>     |     √    |
 |  <term>Atlas训练系列产品</term>    |     √    |
 
+> 说明：算子已适配 Ascend 960DT/Ascend 960PR（`ascend960dt`/`ascend960pr`，DAV_9201/DAV_9202），与 Ascend 950/Ascend 350 共用同一套 arch35 实现。
+
 ## 功能说明
 
 - 算子功能：完成HardShrink激活函数计算，将输入张量中绝对值小于等于阈值lambd的元素置零，绝对值大于阈值的元素保持不变；输入为NaN的元素，输出为NaN。

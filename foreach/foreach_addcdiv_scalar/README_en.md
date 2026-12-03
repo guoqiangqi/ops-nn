@@ -15,6 +15,8 @@ English | [简体中文](./README.md)
 | <term>Kirin X90 processor series products</term> | √ |
 | <term>Kirin 9030 processor series products</term> | √ |
 
+> Note: This operator supports Ascend 960DT/Ascend 960PR (`ascend960dt`/`ascend960pr`, DAV_9201/DAV_9202) and shares the same arch35 implementation with Ascend 950/Ascend 350.
+
 ## Function
 
 - Operator function: Perform element-wise addition, multiplication, and division operations on multiple tensors. $x2_{i}$ and $x3_{i}$ are divided element-wise, the result is multiplied by scalar, and then the product is added to $x1_{i}$.

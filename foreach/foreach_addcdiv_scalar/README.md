@@ -13,6 +13,8 @@
 |  <term>Kirin X90处理器系列产品</term> | √ |
 |  <term>Kirin 9030处理器系列产品</term> | √ |
 
+> 说明：算子已适配 Ascend 960DT/Ascend 960PR（`ascend960dt`/`ascend960pr`，DAV_9201/DAV_9202），与 Ascend 950/Ascend 350 共用同一套 arch35 实现。
+
 ## 功能说明
 
 - 算子功能：对多个张量进行逐元素加、乘、除操作，$x2_{i}$和$x3_{i}$进行逐元素相除，并将结果乘以scalar，再与$x1_{i}$相加。

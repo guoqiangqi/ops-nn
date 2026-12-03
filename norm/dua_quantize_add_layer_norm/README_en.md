@@ -13,6 +13,8 @@ English | [简体中文](./README.md)
 |  <term>Atlas inference products</term>    |     ×    |
 |  <term>Atlas training products</term>    |     ×    |
 
+> Note: This operator supports Ascend 960DT/Ascend 960PR (`ascend960dt`/`ascend960pr`, DAV_9201/DAV_9202) and shares the same arch35 implementation with Ascend 950/Ascend 350.
+
 ## Function
 
 - Operator function: DuaQuantizeAddLayerNorm performs a complex computation that combines the functions of quantization, addition, and layer normalization (Layer Normalization).

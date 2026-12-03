@@ -13,6 +13,8 @@ English | [简体中文](./README.md)
 |  <term>Atlas inference products</term>     |     √    |
 |  <term>Atlas training products</term>    |     √    |
 
+> Note: This operator supports Ascend 960DT/Ascend 960PR (`ascend960dt`/`ascend960pr`, DAV_9201/DAV_9202) and shares the same arch35 implementation with Ascend 950/Ascend 350.
+
 ## Function
 
 - Operator function: the Relu6 activation function performs the activation computation element-wise on the input tensor and limits each element value to the `[0, 6]` interval.

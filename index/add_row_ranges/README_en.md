@@ -13,6 +13,8 @@ English | [简体中文](./README.md)
 | <term>Atlas inference products</term>                               |    ×     |
 | <term>Atlas training products</term>                               |    ×     |
 
+> Note: This operator supports Ascend 960DT/Ascend 960PR (`ascend960dt`/`ascend960pr`, DAV_9201/DAV_9202) and shares the same arch35 implementation with Ascend 950/Ascend 350.
+
 ## Function
 
 - Operator function: For each row r of the matrix x, sums the row range `[start, end)` of the matrix src specified by indices column by column, and accumulates the result into the corresponding row of x. This operator originates from the `AddRowRanges` operation in the Kaldi speech recognition framework and is mainly used for row range accumulation of feature matrices in speech processing.

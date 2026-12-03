@@ -11,6 +11,8 @@
 | <term>Atlas推理系列产品</term>                              |    ×     |
 | <term>Atlas训练系列产品</term>                              |    ×     |
 
+> 说明：算子已适配 Ascend 960DT/Ascend 960PR（`ascend960dt`/`ascend960pr`，DAV_9201/DAV_9202），与 Ascend 950/Ascend 350 共用同一套 arch35 实现。
+
 ## 功能说明
 
 - 算子功能：对输入`x`进行per-channel假量化（Fake Quantization），沿最后一轴（channel轴）的每个通道使用各自的`min[c]`/`max[c]`独立执行Nudge量化-反量化操作。与per-tensor版本（FakeQuantWithMinMaxVars）的区别在于每个通道拥有独立的量化参数，能更好地适应不同通道的数值范围差异，显著提升权重量化精度。

@@ -11,6 +11,8 @@
 | <term>Atlas推理系列产品</term>                               |    ×     |
 | <term>Atlas训练系列产品</term>                               |    ×     |
 
+> 说明：算子已适配 Ascend 960DT/Ascend 960PR（`ascend960dt`/`ascend960pr`，DAV_9201/DAV_9202），与 Ascend 950/Ascend 350 共用同一套 arch35 实现。
+
 ## 功能说明
 
 - 算子功能：对矩阵x的每一行r，将矩阵src中由indices指定的行范围`[start, end)`进行按列求和，并累加到x的对应行上。该算子源自Kaldi语音识别框架中的`AddRowRanges`操作，主要用于语音处理中的特征矩阵行范围累加。

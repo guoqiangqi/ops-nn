@@ -13,6 +13,8 @@
 |  <term>KirinX90处理器系列产品</term> | √ |
 |  <term>Kirin9030处理器系列产品</term> | √ |
 
+> 说明：算子已适配 Ascend 960DT/Ascend 960PR（`ascend960dt`/`ascend960pr`，DAV_9201/DAV_9202），与 Ascend 950/Ascend 350 共用同一套 arch35 实现。
+
 ## 功能说明
 
 - 算子功能：对张量列表和张量scalar执行逐元素比较，计算每个元素对应的最大值。

@@ -13,6 +13,8 @@ English | [简体中文](./README.md)
 | <term>Atlas inference products</term> | √ |
 | <term>Atlas training products</term> | √ |
 
+> Note: This operator supports Ascend 960DT/Ascend 960PR (`ascend960dt`/`ascend960pr`, DAV_9201/DAV_9202) and shares the same arch35 implementation with Ascend 950/Ascend 350.
+
 ## Function
 
 - Operator function: Implements the RMSProp optimizer update step with the "centered" correction, used for model parameter updates in the deep learning training phase. On top of standard RMSProp, the operator additionally maintains the exponential moving average (mg) of the first moment of the gradient and uses `ms - mg²` as the variance estimate instead of the original second moment `ms`, providing a more stable adaptive learning rate.

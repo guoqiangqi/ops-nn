@@ -11,6 +11,8 @@
 |  <term>Atlas推理系列产品</term>    |     √    |
 |  <term>Atlas训练系列产品</term>    |     √    |
 
+> 说明：算子已适配 Ascend 960DT/Ascend 960PR（`ascend960dt`/`ascend960pr`，DAV_9201/DAV_9202），与 Ascend 950/Ascend 350 共用同一套 arch35 实现。
+
 ## 功能说明
 
 - 算子功能：批归一化训练反向的reduce-grad阶段（Batch Normalization Training Reduce Grad）。给定上层梯度`grads`、前向输入`x`、BNTrainingUpdateGrad产出的逐通道统计量`diff_scale`/`diff_offset`，以及`scale`/`batch_mean`/`batch_variance`，计算回传给`x`的梯度`y`。该算子在GE图内由`FusedBatchNormGrad`融合展开生成，与BNTrainingUpdateGrad配套使用。

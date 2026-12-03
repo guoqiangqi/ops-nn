@@ -13,6 +13,8 @@ English | [简体中文](./README.md)
 |  <term>Atlas inference products</term>     |     √    |
 |  <term>Atlas training products</term>    |     √    |
 
+> Note: This operator supports Ascend 960DT/Ascend 960PR (`ascend960dt`/`ascend960pr`, DAV_9201/DAV_9202) and shares the same arch35 implementation with Ascend 950/Ascend 350.
+
 ## Function
 
 - Operator function: completes the HardShrink activation function computation. It sets the elements in the input tensor whose absolute values are less than or equal to the threshold lambd to zero, and keeps the elements whose absolute values are greater than the threshold unchanged.

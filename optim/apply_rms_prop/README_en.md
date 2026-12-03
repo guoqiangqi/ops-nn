@@ -25,6 +25,8 @@ English | [简体中文](./README.md)
 |  <term>Atlas inference products</term>    |     √    |
 |  <term>Atlas training products</term>    |     √    |
 
+> Note: This operator supports Ascend 960DT/Ascend 960PR (`ascend960dt`/`ascend960pr`, DAV_9201/DAV_9202) and shares the same arch35 implementation with Ascend 950/Ascend 350.
+
 ## Function
 
 - **Operator function**: performs a single-step parameter update of the RMSProp optimizer (non-centered version). Based on the current gradient, the moving average of the squared gradient, and the momentum accumulation, it updates the parameter tensors `var`, `ms`, and `mom`: `ms` and `mom` are explicitly written back to their input addresses (inplace update), while the updated value of `var` is written to the output tensor (at GE graph execution the output reuses the Device memory of the input var, and the kernel writes to an independent output address). It aligns with the computation semantics of the TensorFlow `tf.raw_ops.ApplyRMSProp` interface.

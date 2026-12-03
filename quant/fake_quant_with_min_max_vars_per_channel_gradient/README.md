@@ -11,6 +11,8 @@
 | <term>Atlas推理系列产品</term>                              |    ×     |
 | <term>Atlas训练系列产品</term>                              |    ×     |
 
+> 说明：算子已适配 Ascend 960DT/Ascend 960PR（`ascend960dt`/`ascend960pr`，DAV_9201/DAV_9202），与 Ascend 950/Ascend 350 共用同一套 arch35 实现。
+
 ## 功能说明
 
 - 算子功能：FakeQuantWithMinMaxVarsPerChannel的反向梯度算子，用于per-channel量化感知训练（QAT）的反向传播。通过per-channel Nudge后的`nudgedMin[c]`/`nudgedMax[c]`构建0/1 mask，对梯度进行乘法门控（Straight-Through Estimator），同时计算`min`/`max`的per-channel越界梯度之和。

@@ -13,6 +13,8 @@ English | [简体中文](./README.md)
 |  <term>Atlas inference products</term>    |     ×    |
 |  <term>Atlas training products</term>    |     √    |
 
+> Note: This operator supports Ascend 960DT/Ascend 960PR (`ascend960dt`/`ascend960pr`, DAV_9201/DAV_9202) and shares the same arch35 implementation with Ascend 950/Ascend 350.
+
 ## Function
 
 - Operator function: Used in quantization awareness training of ULQ (Ultra-Low-bit Quantization) to compute the backward gradient of the clamp upper bound truncation. The operator performs an all-axis reduction sum on the input tensor and outputs a scalar gradient value.

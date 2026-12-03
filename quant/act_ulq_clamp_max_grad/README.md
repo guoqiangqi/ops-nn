@@ -11,6 +11,8 @@
 |  <term>Atlas推理系列产品</term>    |     ×    |
 |  <term>Atlas训练系列产品</term>    |     √    |
 
+> 说明：算子已适配 Ascend 960DT/Ascend 960PR（`ascend960dt`/`ascend960pr`，DAV_9201/DAV_9202），与 Ascend 950/Ascend 350 共用同一套 arch35 实现。
+
 ## 功能说明
 
 - 算子功能：用于ULQ（Ultra-Low-bit Quantization，超低比特量化）量化感知训练中，计算clamp上界截断的反向梯度。该算子对输入张量执行全轴归约求和操作，输出一个标量梯度值。

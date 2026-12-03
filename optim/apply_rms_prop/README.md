@@ -23,6 +23,8 @@
 |  <term>Atlas推理系列产品</term>    |     √    |
 |  <term>Atlas训练系列产品</term>    |     √    |
 
+> 说明：算子已适配 Ascend 960DT/Ascend 960PR（`ascend960dt`/`ascend960pr`，DAV_9201/DAV_9202），与 Ascend 950/Ascend 350 共用同一套 arch35 实现。
+
 ## 功能说明
 
 - **算子功能**：执行RMSProp优化器（非centered版本）的单步参数更新。根据当前梯度、梯度平方移动平均和动量累积，更新参数张量`var`、`ms`、`mom`：`ms`、`mom`由Kernel显式写回输入地址（inplace更新），`var`的更新值写入输出张量（GE图执行时输出与输入var复用Device内存，Kernel写独立输出地址）。对标TensorFlow `tf.raw_ops.ApplyRMSProp`接口的计算语义。

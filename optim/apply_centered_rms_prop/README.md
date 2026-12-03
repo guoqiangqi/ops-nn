@@ -11,6 +11,8 @@
 | <term>Atlas推理系列产品</term> | √ |
 | <term>Atlas训练系列产品</term> | √ |
 
+> 说明：算子已适配 Ascend 960DT/Ascend 960PR（`ascend960dt`/`ascend960pr`，DAV_9201/DAV_9202），与 Ascend 950/Ascend 350 共用同一套 arch35 实现。
+
 ## 功能说明
 
 - 算子功能：实现带"中心化"修正的RMSProp优化器更新步骤，用于深度学习训练阶段的模型参数更新。在标准RMSProp基础上，额外维护一阶梯度的指数移动平均（mg），以 `ms - mg²` 作为方差估计替代原始二阶矩 `ms`，提供更稳定的自适应学习率。
