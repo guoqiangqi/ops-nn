@@ -1061,6 +1061,14 @@ TEST_F(TransposeQuantBatchMatMulInferShape, Mxfp4NzTrulyHalvedLogicalKRejected)
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
 
+constexpr int64_t kNzN0 = 16;
+constexpr int64_t kNzK0Bytes = 32;
+constexpr int64_t kNzDoublingN = 256;
+const vector<int64_t> kPermX1 = {1, 0, 2};
+const vector<int64_t> kPermX2PackedN = {0, 1, 2};
+const vector<int64_t> kPermX2PackedK = {0, 2, 1};
+const vector<int64_t> kPermY = {1, 0, 2};
+
 // ==== CROSS-CHECK (rebase 9fa952a22, assignment #010): upstream 5-D NZ fold vs our 3-D byte-basis restore ====
 // X1 (documented out-of-scope gap, NOT our fix's scope): a 5-D fp4x2 NZ storage {b, n1, k1, n0, k0} reaches the
 // upstream fold (x2DimNum != 3), which yields {b, k1*k0, n1*n0} with k0 in STORAGE UNITS (bytes for fp4x2),
@@ -1072,27 +1080,29 @@ TEST_F(TransposeQuantBatchMatMulInferShape, CrossCheckFiveDimFp4NzRejectedByKAxi
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.soc_info.ai_core_cnt = kAiCoreCnt;
     platformInfo.str_info.short_soc_version = "dav3510";
     optiCompilationInfo.soc_version = "dav3510";
     fe::PlatformInfoManager::Instance().platform_info_map_["dav3510"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeQuantBatchMatMul")->infer_shape;
-    gert::Shape x1Shape = {32, 16, 512};
-    gert::Shape x2Shape = {16, 8, 8, 16, 32}; // {batch, n1=8, k1=8, n0=16, k0=32 bytes}
-    gert::Shape x1ScaleShape = {32, 16, 8, 2};
-    gert::Shape x2ScaleShape = {16, 8, 128, 2};
+    constexpr int64_t kNzN1 = 8;
+    constexpr int64_t kNzK1Bytes = 8;
+    gert::Shape x1Shape = {kM, kBatch, kLogicalK};
+    gert::Shape x2Shape = {kBatch, kNzN1, kNzK1Bytes, kNzN0, kNzK0Bytes}; // {batch, n1=8, k1=8, n0=16, k0=32 bytes}
+    gert::Shape x1ScaleShape = {kM, kBatch, kNumGroup, kScalePair};
+    gert::Shape x2ScaleShape = {kBatch, kNumGroup, kLogicalN, kScalePair};
     gert::Shape outputShape = {};
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(5, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&x1Shape, &x2Shape, nullptr, &x1ScaleShape, &x2ScaleShape})
                       .OutputShapes({&outputShape})
-                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
-                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
-                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
-                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(kFp16Out)},
+                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(kGroupSize)},
+                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX1)},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX2PackedN)},
+                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermY)},
                                   {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .NodeInputTd(0, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
@@ -1110,27 +1120,29 @@ TEST_F(TransposeQuantBatchMatMulInferShape, CrossCheckFiveDimFp4NzMismatchReject
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.soc_info.ai_core_cnt = kAiCoreCnt;
     platformInfo.str_info.short_soc_version = "dav3510";
     optiCompilationInfo.soc_version = "dav3510";
     fe::PlatformInfoManager::Instance().platform_info_map_["dav3510"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeQuantBatchMatMul")->infer_shape;
-    gert::Shape x1Shape = {32, 16, 512};
-    gert::Shape x2Shape = {16, 8, 4, 16, 32}; // k1*k0 = 128 bytes -> 128*2 = 256 != 512
-    gert::Shape x1ScaleShape = {32, 16, 8, 2};
-    gert::Shape x2ScaleShape = {16, 128, 4, 2};
+    constexpr int64_t kNzN1 = 8;
+    constexpr int64_t kNzK1Bytes = 4;
+    gert::Shape x1Shape = {kM, kBatch, kLogicalK};
+    gert::Shape x2Shape = {kBatch, kNzN1, kNzK1Bytes, kNzN0, kNzK0Bytes}; // k1*k0 = 128 bytes -> 128*2 = 256 != 512
+    gert::Shape x1ScaleShape = {kM, kBatch, kNumGroup, kScalePair};
+    gert::Shape x2ScaleShape = {kBatch, kLogicalN, kHalvedNumGroup, kScalePair};
     gert::Shape outputShape = {};
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(5, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&x1Shape, &x2Shape, nullptr, &x1ScaleShape, &x2ScaleShape})
                       .OutputShapes({&outputShape})
-                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
-                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
-                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 2, 1})},
-                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(kFp16Out)},
+                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(kGroupSize)},
+                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX1)},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX2PackedK)},
+                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermY)},
                                   {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .NodeInputTd(0, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
@@ -1151,28 +1163,31 @@ TEST_F(TransposeQuantBatchMatMulInferShape, CrossCheckFiveDimFp4NzPerm021NDoubli
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.soc_info.ai_core_cnt = kAiCoreCnt;
     platformInfo.str_info.short_soc_version = "dav3510";
     optiCompilationInfo.soc_version = "dav3510";
     fe::PlatformInfoManager::Instance().platform_info_map_["dav3510"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeQuantBatchMatMul")->infer_shape;
-    gert::Shape x1Shape = {32, 16, 512};
+    constexpr int64_t kNzN1 = 16;
+    constexpr int64_t kNzK1Bytes = 8;
+    gert::Shape x1Shape = {kM, kBatch, kLogicalK};
     // {b, n1 = 16, k1 = 8, n0 = 16, k0 = 32}: N = n1 * n0 = 256, K = k1 * k0 = 256 bytes.
-    gert::Shape x2Shape = {16, 16, 8, 16, 32};
-    gert::Shape x1ScaleShape = {32, 16, 8, 2};
-    gert::Shape x2ScaleShape = {16, 256, 8, 2}; // perm021 layout {b, n, G, 2}; slot 2 = G = 8 agrees
+    gert::Shape x2Shape = {kBatch, kNzN1, kNzK1Bytes, kNzN0, kNzK0Bytes};
+    gert::Shape x1ScaleShape = {kM, kBatch, kNumGroup, kScalePair};
+    gert::Shape x2ScaleShape = {kBatch, kNzDoublingN, kNumGroup,
+                                kScalePair}; // perm021 layout {b, n, G, 2}; slot 2 = G = 8 agrees
     gert::Shape outputShape = {};
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(5, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&x1Shape, &x2Shape, nullptr, &x1ScaleShape, &x2ScaleShape})
                       .OutputShapes({&outputShape})
-                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
-                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
-                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 2, 1})},
-                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(kFp16Out)},
+                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(kGroupSize)},
+                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX1)},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX2PackedK)},
+                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermY)},
                                   {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .NodeInputTd(0, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
@@ -1190,27 +1205,29 @@ TEST_F(TransposeQuantBatchMatMulInferShape, CrossCheckFiveDimFp4NzPerm021NDoubli
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.soc_info.ai_core_cnt = kAiCoreCnt;
     platformInfo.str_info.short_soc_version = "dav3510";
     optiCompilationInfo.soc_version = "dav3510";
     fe::PlatformInfoManager::Instance().platform_info_map_["dav3510"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeQuantBatchMatMul")->infer_shape;
-    gert::Shape x1Shape = {32, 16, 512};
-    gert::Shape x2Shape = {16, 16, 8, 16, 32};
-    gert::Shape x1ScaleShape = {32, 16, 8, 2};
-    gert::Shape x2ScaleShape = {16, 256, 4, 2}; // G = 4 disagrees with kX1 = 512
+    constexpr int64_t kNzN1 = 16;
+    constexpr int64_t kNzK1Bytes = 8;
+    gert::Shape x1Shape = {kM, kBatch, kLogicalK};
+    gert::Shape x2Shape = {kBatch, kNzN1, kNzK1Bytes, kNzN0, kNzK0Bytes};
+    gert::Shape x1ScaleShape = {kM, kBatch, kNumGroup, kScalePair};
+    gert::Shape x2ScaleShape = {kBatch, kNzDoublingN, kHalvedNumGroup, kScalePair}; // G = 4 disagrees with kX1 = 512
     gert::Shape outputShape = {};
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(5, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&x1Shape, &x2Shape, nullptr, &x1ScaleShape, &x2ScaleShape})
                       .OutputShapes({&outputShape})
-                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
-                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
-                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 2, 1})},
-                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(kFp16Out)},
+                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(kGroupSize)},
+                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX1)},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX2PackedK)},
+                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermY)},
                                   {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .NodeInputTd(0, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
