@@ -48,14 +48,14 @@ float32, bfloat16. \n
 *\n
 * output1 = input2 * mul0_x + input0 * mul1_x
 *\n
-* output2 = input3 - (output1 / sqrt(output0) + add2_y + input3 * mul4_x) * input4
+* output2 = input3 - (output1 / (sqrt(output0) + add2_y) + input3 * mul4_x) * input4
 
 *@par Restrictions:
 *Warning: THIS FUNCTION IS EXPERIMENTAL.  Please do not use. \n
 
 *@par attention Constraints:
 *@li The empty tensor is not allowed in the shape of all inputs. \n
-*@li The first four input shapes must satisfy the broadcast relationship.
+*@li All input shapes must satisfy the broadcast relationship.
 *@li All output shapes must be the same with the input broadcasted shape. \n
 *@li All input and output data types must be consistent.
 */
