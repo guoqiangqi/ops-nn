@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "log/log.h"
+#include "../../../op_host/quant_matmul_activation_quant_host_utils.h"
 #include "../../../op_kernel/arch35/quant_matmul_activation_quant_tiling_key.h"
 
 #define protected public
@@ -49,6 +50,10 @@ using namespace std;
 using namespace ge;
 using namespace ut_util;
 using namespace optiling;
+using QuantMatmulActivationQuantTilingConstant::ARCH92_EPILOGUE_UB_BYTES;
+using QuantMatmulActivationQuantTilingConstant::ARCH92_MAX_CUBE_TILE_COLUMNS;
+using QuantMatmulActivationQuantTilingConstant::ARCH92_MAX_TILE_BASE_K;
+using QuantMatmulActivationQuantTilingConstant::ARCH92_MAX_TILE_ROWS;
 
 constexpr uint32_t kArch92CubeCores = 36;
 constexpr uint32_t kArch92WindowLength = 6;
@@ -231,7 +236,7 @@ static std::vector<QuantMatmulActivationQuantTilingParam> GetParams()
 
         auto smallUb = valid;
         smallUb.caseName += "_rejects_small_ub";
-        smallUb.ubBytesOverride = QMMAQ::ARCH92_EPILOGUE_UB_BYTES - 1;
+        smallUb.ubBytesOverride = ARCH92_EPILOGUE_UB_BYTES - 1;
         smallUb.expectResult = false;
         params.push_back(smallUb);
 
@@ -241,12 +246,12 @@ static std::vector<QuantMatmulActivationQuantTilingParam> GetParams()
             }
             auto exactUb = param;
             exactUb.caseName += "_accepts_exact_ub";
-            exactUb.ubBytesOverride = QMMAQ::ARCH92_EPILOGUE_UB_BYTES;
+            exactUb.ubBytesOverride = ARCH92_EPILOGUE_UB_BYTES;
             params.push_back(exactUb);
 
             auto insufficientUb = param;
             insufficientUb.caseName += "_rejects_small_ub";
-            insufficientUb.ubBytesOverride = QMMAQ::ARCH92_EPILOGUE_UB_BYTES - 1;
+            insufficientUb.ubBytesOverride = ARCH92_EPILOGUE_UB_BYTES - 1;
             insufficientUb.expectResult = false;
             params.push_back(insufficientUb);
             break;
@@ -354,6 +359,78 @@ static auto MakeArch92TilingContext(QuantBatchMatmulV3CompileInfo& compileInfo, 
         .PlatformInfo(&platformInfo)
         .TilingData(rawTiling)
         .Build();
+}
+
+TEST(QuantMatmulActivationQuantFullLoad, Arch92SelectsAndFallsBackToRegularTiling)
+{
+    auto rawTiling = gert::TilingData::CreateCap(sizeof(QMMAQ::QMMAQArch92TilingData));
+    ASSERT_NE(rawTiling, nullptr);
+    QuantBatchMatmulV3CompileInfo compileInfo{};
+    fe::PlatFormInfos platformInfo;
+    auto holder = MakeArch92TilingContext(compileInfo, platformInfo, rawTiling.get());
+    auto* context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context, nullptr);
+
+    struct FullLoadCase {
+        const char* name;
+        NpuArch arch;
+        uint64_t nTail;
+        uint64_t k;
+        uint64_t l1Size;
+        uint64_t analysedMode;
+        uint64_t finalMode;
+    };
+    const FullLoadCase cases[] = {
+        {"9201 aligned N tile", Ops::Base::DAV_9201, 64, 512, 512 * 1024, TPL_A_FULLLOAD, TPL_A_FULLLOAD},
+        {"9201 B tail can change A layout", Ops::Base::DAV_9201, 48, 512, 512 * 1024, TPL_NO_FULLLOAD, TPL_NO_FULLLOAD},
+        {"9202 keeps the same A layout", Ops::Base::DAV_9202, 48, 512, 512 * 1024, TPL_A_FULLLOAD, TPL_A_FULLLOAD},
+        {"9201 A full-load L1 plan does not fit", Ops::Base::DAV_9201, 64, 256, 64 * 1024, TPL_A_FULLLOAD,
+         TPL_NO_FULLLOAD},
+    };
+
+    for (const auto& test : cases) {
+        SCOPED_TRACE(test.name);
+        ResetQuantBatchMatmulV3InputParams();
+        QuantMatmulActivationQuantMXBasicAPITiling tiling(context);
+        tiling.compileInfo_.npuArch = test.arch;
+        tiling.compileInfo_.l1Size = test.l1Size;
+        tiling.aicoreParams_.aicNum = kArch92CubeCores;
+        tiling.aicoreParams_.l1Size = test.l1Size;
+        tiling.aicoreParams_.l0cSize = 256 * 1024;
+        tiling.activationType_ = QMMAQ::ActivationAlg::SILU;
+        auto& input = tiling.inputParams_;
+        input.opName = "QuantMatmulActivationQuant";
+        input.mSize = 176;
+        input.nSize = 31 * 64 + test.nTail;
+        input.kSize = test.k;
+        input.batchA = 1;
+        input.batchB = 1;
+        input.batchC = 1;
+        input.aDtype = ge::DT_FLOAT8_E4M3FN;
+        input.bDtype = ge::DT_FLOAT8_E4M3FN;
+        input.cDtype = ge::DT_FLOAT;
+        input.perTokenScaleDtype = ge::DT_FLOAT8_E8M0;
+        input.scaleDtype = ge::DT_FLOAT8_E8M0;
+        input.transA = true;
+        input.transB = false;
+        input.bFormat = ge::FORMAT_ND;
+        input.isMxPerGroup = true;
+        tiling.adaptiveWin_.baseM = 128;
+        tiling.adaptiveWin_.baseN = 64;
+        tiling.adaptiveWin_.baseK = 128;
+        tiling.CalcBlockWindowInfo();
+
+        tiling.AnalyseFullLoadInfo();
+        EXPECT_EQ(tiling.GetFullLoadMode(), test.analysedMode);
+        tiling.CalcTailRoundBasicBlockSplit();
+        EXPECT_EQ(tiling.adaptiveWin_.mTailTile, 1UL);
+        EXPECT_EQ(tiling.adaptiveWin_.nTailTile, 1UL);
+        EXPECT_TRUE(tiling.CalL1Tiling());
+        tiling.SetQuantParams(tiling.tilingData_);
+        const uint64_t expectedKey = GET_TPL_TILING_KEY(1UL, 0UL, TPL_WITH_BATCH, test.finalMode, TPL_EPILOGUE_SILU);
+        EXPECT_EQ(tiling.GetTilingKey(), expectedKey);
+    }
+    ResetQuantBatchMatmulV3InputParams();
 }
 
 TEST(QuantMatmulActivationQuantTailSplit, Arch92ClearsUnsafeNResplit)
@@ -673,9 +750,9 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
                 EXPECT_GT(batchData->baseM, 0U);
                 EXPECT_GT(batchData->baseN, 0U);
                 EXPECT_GT(batchData->baseK, 0U);
-                EXPECT_LE(batchData->baseM, QMMAQ::ARCH92_MAX_TILE_ROWS);
-                EXPECT_LE(batchData->baseN, QMMAQ::ARCH92_MAX_CUBE_TILE_COLUMNS);
-                EXPECT_LE(batchData->baseK, QMMAQ::ARCH92_MAX_TILE_BASE_K);
+                EXPECT_LE(batchData->baseM, ARCH92_MAX_TILE_ROWS);
+                EXPECT_LE(batchData->baseN, ARCH92_MAX_CUBE_TILE_COLUMNS);
+                EXPECT_LE(batchData->baseK, ARCH92_MAX_TILE_BASE_K);
                 EXPECT_EQ(batchData->baseN % 32U, 0U);
                 EXPECT_EQ(batchData->mTailTile, 1U);
                 EXPECT_EQ(batchData->nTailTile, 1U);
@@ -717,7 +794,7 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
                                                         static_cast<uint64_t>(param.transposeX2), batchMode,
                                                         TPL_A_FULLLOAD, epilogueType);
         const uint64_t actualTilingKey = tilingContext->GetTilingKey();
-        EXPECT_TRUE(actualTilingKey == noFullLoadKey || (!isArch92 && actualTilingKey == fullLoadKey))
+        EXPECT_TRUE(actualTilingKey == noFullLoadKey || actualTilingKey == fullLoadKey)
             << "caseName=" << param.caseName
             << " activation/transpose/batch kernel dispatch mismatch, tilingKey=" << actualTilingKey;
         if (param.expectTilingKey >= 0) {

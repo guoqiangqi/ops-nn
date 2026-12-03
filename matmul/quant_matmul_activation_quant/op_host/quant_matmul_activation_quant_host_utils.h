@@ -61,6 +61,14 @@ constexpr uint64_t SWIGLU_MX_MAX_SINGLE_MN = 64UL * 256UL;
 constexpr uint64_t SWIGLU_BASEN_ALIGN = SWIGLU_BRANCH_COUNT * SWIGLU_N_ALIGN;
 constexpr uint64_t CUBE_BLOCK = 16UL;
 
+// On 920x one AIV receives the entire Cube tile. Bound it by the Blaze MX epilogue's FP32 input region.
+constexpr uint32_t ARCH92_MAX_TILE_ROWS = 128U;
+constexpr uint32_t ARCH92_MAX_CUBE_TILE_COLUMNS = 256U;
+// Conservative 920x K cap. The aligned A and B tiles must also fit one half of L0A and L0B respectively.
+constexpr uint32_t ARCH92_MAX_TILE_BASE_K = 128U;
+// Blaze's SiLU and SigmoidMul epilogues use up to 233 KiB per AIV, including the scale repacking region.
+constexpr uint32_t ARCH92_EPILOGUE_UB_BYTES = 233U * 1024U;
+
 // groupSize = groupSizeK | groupSizeN << 16 | groupSizeM << 32; bits above 48 must be zero.
 constexpr uint32_t GROUP_N_BIT_OFFSET = 16U;
 constexpr uint32_t GROUP_M_BIT_OFFSET = 32U;

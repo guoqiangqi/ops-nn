@@ -99,6 +99,7 @@ protected:
     void AnalyseFullLoadInfo() override;
     void CalcTailRoundBasicBlockSplit() override;
     bool CalL1Tiling() override;
+    bool CalL1Tiling(bool allowAFullLoadFallback);
     void SetTilingData() override;
 
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;

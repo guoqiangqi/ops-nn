@@ -32,6 +32,7 @@ protected:
     bool CalcBasicBlock() override;
     void AnalyseFullLoadInfo() override;
     void CalcTailRoundBasicBlockSplit() override;
+    bool CalL1Tiling() override;
     const void* GetTilingData() const override;
     ge::graphStatus DoLibApiTiling() override;
     ge::graphStatus UpdateTilingData();

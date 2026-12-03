@@ -85,15 +85,15 @@ bool QuantMatmulActivationQuantMXBasicAPITiling::CalcBasicBlock()
         return true;
     }
 
-    adaptiveWin_.baseM = std::min<uint64_t>(adaptiveWin_.baseM, QMMAQ::ARCH92_MAX_TILE_ROWS);
-    adaptiveWin_.baseN = std::min<uint64_t>(adaptiveWin_.baseN, QMMAQ::ARCH92_MAX_CUBE_TILE_COLUMNS);
+    adaptiveWin_.baseM = std::min<uint64_t>(adaptiveWin_.baseM, ARCH92_MAX_TILE_ROWS);
+    adaptiveWin_.baseN = std::min<uint64_t>(adaptiveWin_.baseN, ARCH92_MAX_CUBE_TILE_COLUMNS);
     // The 1:1 kernel uses the ordinary L0A/L0B buffers on both architectures.
-    adaptiveWin_.baseK = std::min<uint64_t>(adaptiveWin_.baseK, QMMAQ::ARCH92_MAX_TILE_BASE_K);
+    adaptiveWin_.baseK = std::min<uint64_t>(adaptiveWin_.baseK, ARCH92_MAX_TILE_BASE_K);
     const auto aBytes = GetSizeWithDataType(adaptiveWin_.baseM * adaptiveWin_.baseK, inputParams_.aDtype);
     const auto bBytes = GetSizeWithDataType(adaptiveWin_.baseN * adaptiveWin_.baseK, inputParams_.bDtype);
     const uint64_t accBytes = adaptiveWin_.baseM * adaptiveWin_.baseN * sizeof(float);
     const auto activationType = GetActivationType();
-    const uint32_t requiredUbBytes = QMMAQ::ARCH92_EPILOGUE_UB_BYTES;
+    const uint32_t requiredUbBytes = ARCH92_EPILOGUE_UB_BYTES;
     const uint64_t availableL0A = compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
     const uint64_t availableL0B = compileInfo_.l0bSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
     if (aBytes > availableL0A || bBytes > availableL0B || accBytes > compileInfo_.l0cSize ||
@@ -112,15 +112,19 @@ bool QuantMatmulActivationQuantMXBasicAPITiling::CalcBasicBlock()
 
 void QuantMatmulActivationQuantMXBasicAPITiling::AnalyseFullLoadInfo()
 {
-    if (!IsSingleVectorArch()) {
-        AdaptiveSlidingWindowMXBasicAPITiling::AnalyseFullLoadInfo();
-        return;
+    if (IsSingleVectorArch()) {
+        // Keep regular tile origins for both SwiGLU halves and for the scale groups.
+        LoadBalanceDataReset();
     }
-    // Keep regular tile origins for both SwiGLU halves and for the scale groups.
-    LoadBalanceDataReset();
-    isAFullLoad_ = false;
-    isBFullLoad_ = false;
-    isABFullLoad_ = false;
+    AdaptiveSlidingWindowMXBasicAPITiling::AnalyseFullLoadInfo();
+
+    // On 9201 a split B tail can change the A DN2NZ choice while A is cached in L1.
+    if (isAFullLoad_ && compileInfo_.npuArch == Ops::Base::DAV_9201 && IsFp8Dtype(inputParams_.aDtype) &&
+        inputParams_.transA && !inputParams_.transB && inputParams_.bFormat == ge::FORMAT_ND &&
+        GetActivationType() != QMMAQ::ActivationAlg::SWIGLU &&
+        ops::CeilDiv(adaptiveWin_.nTail, QuantMatmulActivationQuantTilingConstant::CUBE_BLOCK) % 2UL != 0UL) {
+        isAFullLoad_ = false;
+    }
 }
 
 void QuantMatmulActivationQuantMXBasicAPITiling::CalcTailRoundBasicBlockSplit()
@@ -131,6 +135,11 @@ void QuantMatmulActivationQuantMXBasicAPITiling::CalcTailRoundBasicBlockSplit()
         return;
     }
     QuantMatmulActivationQuantHelper<AdaptiveSlidingWindowMXBasicAPITiling>::CalcTailRoundBasicBlockSplit();
+}
+
+bool QuantMatmulActivationQuantMXBasicAPITiling::CalL1Tiling()
+{
+    return AdaptiveSlidingWindowMXBasicAPITiling::CalL1Tiling(IsSingleVectorArch());
 }
 
 ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::DoLibApiTiling()

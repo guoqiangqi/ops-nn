@@ -845,7 +845,6 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "x1Scale", "null", "x1Scale cannot be null"),
         return false);
     auto& x1ScaleShape = pertokenShape->GetStorageShape();
-    this->inputParams_.isPertoken = false;
 
     const gert::StorageShape* biasShapePtr = this->context_->GetOptionalInputShape(BIAS_INDEX);
     this->inputParams_.hasBias = (biasShapePtr != nullptr);
@@ -873,22 +872,14 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
                         "the batch dimensions of x1 and x2 must be broadcastable"),
                     return false);
 
-    const bool isArch92 = IsSingleVectorArch();
-    // 验证量化参数。DAV_9201/DAV_9202 没有 bf16 L1-to-L0B 转置指令，共享分类器在该分支只会
-    // 依据 x2Scale 首维设置 isPerTensor；首维为 1 时（单 batch，或非 batch 的 K<=64）它会与
-    // MX 模式同时成立。arch92 只服务 MX 输入，且 ValidateQuantParams 已校验 E8M0 scale 及其
-    // group 形状，因此在验证通过后直接建立唯一的 MX 模式；3510 继续使用共享分类器。
-    if (!isArch92 && !this->SetQuantMode(scaleShape, pertokenShape)) {
-        return false;
-    }
     if (!ValidateQuantParams(x1Shape, x2Shape, x1ScaleShape, scaleShape) || !CheckShapeValid(x1Shape, x2Shape) ||
         !CheckBiasAndOutputShapes(x1Shape, x2Shape)) {
         return false;
     }
-    if (isArch92) {
-        this->inputParams_.isPerTensor = false;
-        this->inputParams_.isMxPerGroup = true;
-    }
+
+    this->inputParams_.isMxPerGroup = true;
+    this->inputParams_.isPerTensor = false;
+    this->inputParams_.isPertoken = false;
     OP_LOGD(this->inputParams_.opName,
             "Batch sizes: batchA=%llu, batchB=%llu, batchC=%llu; isPerTensor=%s, isPerToken=%s, isMxPerGroup=%s",
             static_cast<unsigned long long>(this->inputParams_.batchA),
