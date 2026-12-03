@@ -266,6 +266,11 @@ public:
     // 因增量新行与 conv2(b-2) 窗口不相交、且奇偶事件保证 conv2(b-2) 已完成，故安全。
     __aicore__ inline void RunReuseInterior(int lo, int hi, int& groupStart, bool& needFull)
     {
+        const int advance = (int)tiling.stride2 * (int)tiling.hb;
+        // resync 整窗重算（mTotal==0 且非首个 band）会把 delta 复位 0，环行->mid 行映射与
+        // conv2(t-1) 窗口不一致。仅当 midRows%advance!=0 时两者才会重叠，此时须先 drain
+        // conv2(t-1) 的 MTE1 读再整窗写；整除（含 hb==1）时重叠为空，保持原流水不变。
+        const bool drainResync = ((int)tiling.midRows % advance) != 0;
         ReuseDesc prev, cur;
         ComputeReuseDesc(lo, prev, groupStart, needFull);
         LoadFmap(lo, prev.b, 0);
@@ -275,9 +280,18 @@ public:
         int slot = 1;
         for (int t = lo + 1; t < hi; ++t) {
             ComputeReuseDesc(t, cur, groupStart, needFull);
-            LoadFmap(t, cur.b, 0);
-            Conv1Band(t, cur.b, slot, 0, cur.mStartBase, cur.mTotal, cur.storeStride, cur.dstShift);
-            Conv2Band(prevTask, prev.b, prevSlot, prev.mOffset, prev.l1H, prev.usePads);
+            if (drainResync && cur.mTotal == 0) {
+                // 先跑完 conv2(t-1) 并 drain（Wait+Set 净零，不改变事件计数），再整窗重算。
+                Conv2Band(prevTask, prev.b, prevSlot, prev.mOffset, prev.l1H, prev.usePads);
+                WaitFlag<HardEvent::MTE1_FIX>(prevSlot ? OVL_MID_FREE_B : OVL_MID_FREE_A);
+                SetFlag<HardEvent::MTE1_FIX>(prevSlot ? OVL_MID_FREE_B : OVL_MID_FREE_A);
+                LoadFmap(t, cur.b, 0);
+                Conv1Band(t, cur.b, slot, 0, cur.mStartBase, cur.mTotal, cur.storeStride, cur.dstShift);
+            } else {
+                LoadFmap(t, cur.b, 0);
+                Conv1Band(t, cur.b, slot, 0, cur.mStartBase, cur.mTotal, cur.storeStride, cur.dstShift);
+                Conv2Band(prevTask, prev.b, prevSlot, prev.mOffset, prev.l1H, prev.usePads);
+            }
             prev = cur;
             prevTask = t;
             prevSlot = slot;
@@ -317,12 +331,10 @@ public:
     __aicore__ inline void RunReuse()
     {
         const int advance = (int)tiling.stride2 * (int)tiling.hb;
-        // 流水前提：双槽、stride2==1（wSub==wo2）、advance 落在 (0, midRows)，
-        // 且 midRows % advance == 0 —— resync 整窗重算的位置与 conv2(t-1) 窗口恰好不重叠。
-        // 不整除时 resync 覆盖写会与 conv2(t-1) 的读重叠且内容不同，必须回退串行。
-        // （hb==1 时 advance==1 恒整除，保持原流水行为。）
+        // 流水前提：双槽、stride2==1（wSub==wo2）、advance 落在 (0, midRows)。
+        // hb==1 时恒满足且 resync 不重叠；hb>1 不整除时由 RunReuseInterior 的 resync drain 兜底。
         if (tiling.midBufferCount != 2 || tiling.stride2 != 1 || advance <= 0 ||
-            advance >= (int)tiling.midRows || ((int)tiling.midRows % advance) != 0) {
+            advance >= (int)tiling.midRows) {
             RunReuseSerial();
             return;
         }
