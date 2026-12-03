@@ -317,15 +317,12 @@ public:
     __aicore__ inline void RunReuse()
     {
         const int advance = (int)tiling.stride2 * (int)tiling.hb;
-        // 流水前提：双槽、stride2==1（wSub==wo2）、advance 落在 (0, midRows)。
+        // 流水前提：双槽、stride2==1（wSub==wo2）、advance 落在 (0, midRows)，
+        // 且 midRows % advance == 0 —— resync 整窗重算的位置与 conv2(t-1) 窗口恰好不重叠。
+        // 不整除时 resync 覆盖写会与 conv2(t-1) 的读重叠且内容不同，必须回退串行。
+        // （hb==1 时 advance==1 恒整除，保持原流水行为。）
         if (tiling.midBufferCount != 2 || tiling.stride2 != 1 || advance <= 0 ||
-            advance >= (int)tiling.midRows) {
-            RunReuseSerial();
-            return;
-        }
-        // 调试隔离：hb>1 先走串行复用（不启用 2-back 流水），用于区分流水竞态与写回偏移。
-        // 若 hb>1 串行精度恢复，则问题在 2-back 重叠；否则在 mStartBase/mOffset/环尺寸。
-        if ((int)tiling.hb != 1) {
+            advance >= (int)tiling.midRows || ((int)tiling.midRows % advance) != 0) {
             RunReuseSerial();
             return;
         }
