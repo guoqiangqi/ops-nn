@@ -179,7 +179,8 @@ TEST(CentralizationInferShape, RejectsEitherRangeBoundBeforeUpdatingOutput)
     ASSERT_NE(opImpl, nullptr);
     const auto infer = opImpl->infer_shape_range;
     ASSERT_NE(infer, nullptr);
-    gert::Shape min{2}, max{3};
+    gert::Shape min{2};
+    gert::Shape max{3};
     gert::Range<gert::Shape> range(&min, &max);
     auto holder = gert::InferShapeRangeContextFaker()
                       .NodeIoNum(1, 1)

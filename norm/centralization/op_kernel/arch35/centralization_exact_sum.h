@@ -16,7 +16,7 @@ namespace Centralization {
 
 // Accumulate FP32 values as signed integers in units of 2^-149. The largest finite value uses
 // 277 bits. Eleven 32-bit words also cover an INT64_MAX reduction count and the sign.
-class ExactFloatSum {
+class CentralizationExactSum {
 public:
     __aicore__ inline void Add(float value)
     {

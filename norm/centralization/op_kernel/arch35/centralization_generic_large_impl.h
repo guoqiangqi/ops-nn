@@ -279,7 +279,7 @@ __aicore__ inline MeanHiLo CalculateMeanFromBase(int64_t base)
     }
     if constexpr (Extended && IsSameType<T, float>::value) {
         if (!IsFinitePair(slots[0].sum, slots[0].correction)) {
-            ExactFloatSum exact{};
+            CentralizationExactSum exact{};
             for (int64_t r = 0; r < tiling_->reduceCount; ++r) {
                 exact.Add(LoadInput(base + ReduceOffset(r)));
             }
