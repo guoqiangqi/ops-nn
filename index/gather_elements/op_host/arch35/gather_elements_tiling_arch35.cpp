@@ -187,14 +187,17 @@ ge::graphStatus GatherElementsSimtTiling::GetShapeAttrsInfo()
 
 inline int GatherElementsSimtTiling::HandleCount(int& count, int i, int j)
 {
-    int val = 1;
+    int64_t val = 1;
     for (int k = i; k < j; k++) {
         val *= xShape_[k];
+        if (val > INT32_MAX_BOUND) {
+            return 0; // 乘积超 int32 上限，放弃合轴
+        }
     }
     if (j <= axis_) {
         count += (j - i - 1);
     }
-    return val;
+    return static_cast<int>(val);
 }
 
 void GatherElementsSimtTiling::CalculateFullLoadCondition(int64_t xDtypeSize, int64_t indexDtypeSize)
@@ -353,8 +356,15 @@ void GatherElementsSimtTiling::MergeAxis()
             }
             if (j - i > 1) {
                 int val = HandleCount(count, i, j);
-                xShapeMerge_.AppendDim(val);
-                indexShapeMerge_.AppendDim(val);
+                if (val == 0) {
+                    for (int k = i; k < j; k++) {
+                        xShapeMerge_.AppendDim(xShape_[k]);
+                        indexShapeMerge_.AppendDim(indexShape_[k]);
+                    }
+                } else {
+                    xShapeMerge_.AppendDim(val);
+                    indexShapeMerge_.AppendDim(val);
+                }
             } else {
                 xShapeMerge_.AppendDim(xShape_[i]);
                 indexShapeMerge_.AppendDim(indexShape_[i]);
@@ -485,6 +495,14 @@ void GatherElementsSimtTiling::GetMagicAndShift()
 
 ge::graphStatus GatherElementsSimtTiling::DoOpTiling()
 {
+    // 空 index：产出合法 no-op tiling（out 必为空，无需计算）
+    if (indexShape_.GetShapeSize() == 0) {
+        usedCoreNum_ = 1;
+        SetTilingData();
+        m_tilingData_.set_perCoreNum(0);
+        m_tilingData_.set_tailCoreNum(0);
+        return PostTiling();
+    }
     int64_t xDtypeSize = ge::GetSizeByDataType(xDtype_);
     OP_CHECK_IF((xDtypeSize == -1),
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName_, "x", Ops::Base::ToString(xDtype_).c_str(),
