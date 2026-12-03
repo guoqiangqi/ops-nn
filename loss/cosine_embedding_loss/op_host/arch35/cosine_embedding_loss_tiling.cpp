@@ -364,7 +364,7 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
     const float margin = marginPtr != nullptr ? *marginPtr : 0.0f;
     uint32_t reduction = cel::kReductionMean;
     if (!cel::ParseReduction(reductionStr, reduction)) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "reduction", cel::ReductionOrDefault(reductionStr),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "reduction", reductionStr,
                                               "reduction should be none, sum or mean");
         return ge::GRAPH_FAILED;
     }

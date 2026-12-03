@@ -13,7 +13,6 @@
  * \brief CosineEmbeddingLoss arch35 GEIR example.
  */
 
-#include <charconv>
 #include <ctime>
 #include <iostream>
 #include <map>
@@ -57,15 +56,24 @@ std::string GetTime()
     return tmp;
 }
 
+int64_t ShapeSize(const std::vector<int64_t>& shape)
+{
+    int64_t size = 1;
+    for (auto dim : shape) {
+        size *= dim;
+    }
+    return size;
+}
+
 int GenTensor(const std::vector<float>& hostData, const std::vector<int64_t>& shape, Tensor& tensor,
               TensorDesc& tensorDesc)
 {
     tensorDesc.SetRealDimCnt(shape.size());
     tensor = Tensor(tensorDesc);
-    return tensor.SetData(reinterpret_cast<const uint8_t*>(hostData.data()), hostData.size() * sizeof(float)) ==
-                   GRAPH_SUCCESS ?
-               SUCCESS :
-               FAILED;
+    const auto status =
+        tensor.SetData(reinterpret_cast<const uint8_t*>(hostData.data()), hostData.size() * sizeof(float));
+    CHECK_RET(status == GRAPH_SUCCESS, return FAILED);
+    return SUCCESS;
 }
 
 int CreateGraph(std::vector<Tensor>& graphInputs, std::vector<Operator>& inputs, std::vector<Operator>& outputs,
@@ -120,30 +128,15 @@ int CreateGraph(std::vector<Tensor>& graphInputs, std::vector<Operator>& inputs,
     return SUCCESS;
 }
 
-int main(int argc, char* argv[])
+int main()
 {
-    int deviceId = 0;
-    if (argc == 2) {
-        const std::string arg(argv[1]);
-        const auto end = arg.data() + arg.size();
-        const auto result = std::from_chars(arg.data(), end, deviceId);
-        if (result.ec != std::errc{} || result.ptr != end || deviceId < 0) {
-            std::cerr << "Device ID must be a nonnegative integer." << std::endl;
-            return FAILED;
-        }
-    } else if (argc > 2) {
-        std::cerr << "Usage: " << argv[0] << " [device_id]" << std::endl;
-        return FAILED;
-    }
     Graph graph("cosine_embedding_loss_arch35_example");
     std::vector<Tensor> graphInputs;
     std::vector<Operator> inputs;
     std::vector<Operator> outputs;
 
     LOG_PRINT("%s - INFO - [XIR]: Start to initialize GE\n", GetTime().c_str());
-    const std::string deviceIdValue = std::to_string(deviceId);
-    std::map<AscendString, AscendString> globalOptions = {{"ge.exec.deviceId", deviceIdValue.c_str()},
-                                                        {"ge.graphRunMode", "1"}};
+    std::map<AscendString, AscendString> globalOptions = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
     Status ret = GEInitialize(globalOptions);
     CHECK_RET(ret == SUCCESS, LOG_PRINT("%s - ERROR - [XIR]: GEInitialize failed\n", GetTime().c_str()); return FAILED);
 

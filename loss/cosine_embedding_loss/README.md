@@ -5,7 +5,6 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
-|  <term>Atlas 350 加速卡</term>（`ascend350`）   |     √    |
 |  <term>Atlas A3系列产品</term>  |     ×    |
 |  <term>Atlas A2系列产品</term>     |     ×    |
 |  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
@@ -39,42 +38,23 @@
 | x1 | 输入 | 第一个输入张量，与 `x2` 支持 ND 广播；广播后第 1 维为特征归约维。 | INT32、FLOAT16、FLOAT32 | ND |
 | x2 | 输入 | 第二个输入张量，与 `x1` 支持 ND 广播，数据类型必须与 `x1` 相同。 | INT32、FLOAT16、FLOAT32 | ND |
 | target | 输入 | 标签张量，与 `remove_axis_1(broadcast(x1.shape, x2.shape))` 支持 ND 广播；支持取值 1 或 -1，其他取值按 0 loss 处理。 | INT32、FLOAT16、FLOAT32 | ND |
-| margin | 属性 | 不相似样本分支的间隔，默认 0.0。对有限余弦值推荐区间 [-1, 1]，区间外的 FLOAT 值也按公式计算。 | FLOAT | - |
+| margin | 属性 | 不相似样本分支的间隔，默认 0.0。 | FLOAT | - |
 | reduction | 属性 | 归约方式，支持 `none`、`sum`、`mean`，默认 `mean`。 | STRING | - |
 | y | 输出 | 损失输出。`none` 输出逐元素结果，`sum`/`mean` 输出 shape `[1]`。 | FLOAT32 | ND |
 
 ## 约束说明
 
-- `x1` 与 `x2` 必须可广播，且广播后 rank 至少为 2。
+- `x1` 与 `x2` 的已知 rank 必须在 `[1, 8]` 内，且必须可广播，广播后 rank 至少为 2。
 - `x1` 与 `x2` 的数据类型必须相同；`target` 可独立使用 INT32、FLOAT16 或 FLOAT32。
-- `target` 必须可广播到 `x1/x2` 广播 shape 删除第 1 维后的 shape；也支持通过额外前导维扩展最终逐元素输出 shape。不支持标量 `target`。
-- 各输入的已知秩须为 1 至 8，运行时每一维必须为正数。图推导中 `-1` 表示未知维度，`[-2]` 表示未知秩，`-2` 不用作已知秩的单维长度。遇到未知秩时，`none` 的推导输出为 `[-2]`，`sum` 和 `mean` 的输出为 `[1]`。
-- Tiling 使用 INT64 计算输入元素数、广播后的输出元素数和步长。这些量及对齐后的特征长度必须能以 INT64 表示，可执行规模还受设备内存和调用通路约束。
+- `target` 的已知 rank 必须在 `[1, 8]` 内，不支持 rank-0 标量；target 必须可广播到 `x1/x2`
+  广播 shape 删除第 1 维后的 shape，也支持通过额外前导维扩展最终逐元素输出 shape。
+- tiling 阶段要求运行时维度为正数。
 - `reduction` 仅支持 `none`、`sum`、`mean`。
-- 输入存储格式为 ND。
-- 交付的测试入口为 Kernel 和 GEIR。公共示例使用 GE图模式。
-
-GE 回调或 Tiling 校验失败时返回图失败状态。可根据算子日志区分不支持的数据类型（`EZ0020`）、`x1/x2` 类型不一致（`EZ0021`）、广播形状不兼容（`EZ0010`）及无效归约属性（`EZ0026`）。
+- 输入按 ND 格式处理。
+- 当前 aclnn 接口不涉及，通过 GE/算子 IR 调用。
 
 ## 调用说明
 
 | 调用方式 | 调用样例 | 说明 |
 |---|---|---|
-| GE图模式 | [test_geir_cosine_embedding_loss.cpp](examples/arch35/test_geir_cosine_embedding_loss.cpp) | 通过[算子 IR](op_graph/cosine_embedding_loss_proto.h)构图调用 `CosineEmbeddingLoss`。 |
-
-配置已安装的 CANN 环境和目标算子包后，从本目录构建并运行示例：
-
-```bash
-source "${CANN_INSTALL_PATH}/bin/setenv.bash"
-c++ -std=c++17 \
-  -I"${ASCEND_HOME_PATH}/include" \
-  -I"${ASCEND_HOME_PATH}/include/ge" \
-  -I"${ASCEND_HOME_PATH}/include/graph" \
-  -I"${ASCEND_HOME_PATH}/opp/built-in/op_proto/inc" \
-  examples/arch35/test_geir_cosine_embedding_loss.cpp \
-  -L"${ASCEND_HOME_PATH}/lib64" -lge_runner -lgraph -lgraph_base \
-  -o test_geir_cosine_embedding_loss
-./test_geir_cosine_embedding_loss 0
-```
-
-`CANN_INSTALL_PATH` 指向本机 CANN 安装目录。可选命令行参数是设备 ID，默认 0。样例内置两个 FLOAT32 的 `[2, 3]` 输入及 `[2]` 标签，输出逐元素损失，不需要输入文件。
+| 图模式调用 | [test_geir_cosine_embedding_loss.cpp](examples/arch35/test_geir_cosine_embedding_loss.cpp) | 通过[算子IR](op_graph/cosine_embedding_loss_proto.h)构图方式调用 `CosineEmbeddingLoss` 算子。 |
