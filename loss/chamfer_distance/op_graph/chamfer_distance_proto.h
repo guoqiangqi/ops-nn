@@ -33,11 +33,6 @@ namespace ge {
 * @li idx1: A Tensor of type int32. Index of the nearest point in xyz2 with shape (B, N).
 * @li idx2: A Tensor of type int32. Index of the nearest point in xyz1 with shape (B, N). \n
 
-* @par GE shape inference:
-* A dimension of -1 denotes an unknown dimension. The output shape copies B and N from xyz1.
-* An xyz1 shape of (-2,) denotes unknown rank, which is propagated to all outputs. At runtime
-* the inputs must have the same concrete shape (2, B, N). \n
-
 * @par Third-party framework compatibility
 * Compatible with the mmcv operator chamfer_distance.
 */

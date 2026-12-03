@@ -13,7 +13,6 @@
  * \brief GE graph construction sample for ChamferDistance (arch35 ND format).
  */
 #include <iostream>
-#include <cstdio>
 #include <string.h>
 #include <stdint.h>
 #include <vector>
@@ -110,15 +109,10 @@ int CreateGraph(DataType dt, std::vector<ge::Tensor>& input, std::vector<Operato
 
 int main(int argc, char* argv[])
 {
-    const std::string deviceId = argc == 2 ? argv[1] : "0";
-    if (argc > 2 || deviceId.empty() || deviceId.find_first_not_of("0123456789") != std::string::npos) {
-        std::cerr << "Usage: " << argv[0] << " [device_id]" << std::endl;
-        return FAILED;
-    }
     Graph graph("tc_ge_irrun_test");
     std::vector<ge::Tensor> input;
     std::map<AscendString, AscendString> gopt = {
-        {"ge.exec.deviceId", deviceId.c_str()}, {"ge.graphRunMode", "1"}, {"ge.jit_compile", "0"}};
+        {"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}, {"ge.jit_compile", "0"}};
     if (ge::GEInitialize(gopt) != SUCCESS) {
         printf("%s - init failed\n", GetTime().c_str());
         return FAILED;
@@ -127,7 +121,6 @@ int main(int argc, char* argv[])
     DataType dt = DT_FLOAT;
     if (CreateGraph(dt, input, inputs, outputs, graph) != SUCCESS) {
         printf("create failed\n");
-        ge::GEFinalize();
         return FAILED;
     }
     graph.SetInputs(inputs).SetOutputs(outputs);
@@ -135,15 +128,14 @@ int main(int argc, char* argv[])
     ge::Session* session = new Session(bopt);
     uint32_t gid = 0;
     std::map<AscendString, AscendString> gropt = {};
-    auto ret = session->AddGraph(gid, graph, gropt);
-    if (ret != SUCCESS) {
+    if (session->AddGraph(gid, graph, gropt) != SUCCESS) {
         printf("%s - INFO - [XIR]: AddGraph failed\n", GetTime().c_str());
         delete session;
         ge::GEFinalize();
         return FAILED;
     }
     std::vector<ge::Tensor> output;
-    ret = session->RunGraph(gid, input, output);
+    Status ret = session->RunGraph(gid, input, output);
     if (ret != SUCCESS) {
         printf("%s - INFO - [XIR]: Run graph failed\n", GetTime().c_str());
         delete session;
