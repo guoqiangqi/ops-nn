@@ -1123,7 +1123,7 @@ DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, sc
             Reg::RegTensor<uint32_t> e, sh, rev;
             Reg::ShiftRights(e, (Reg::RegTensor<uint32_t>&)a0, SHR_NUM_FOR_FP32, mFP32);
             Reg::Compares<uint32_t, CMPMODE::NE>(notInf, e, 255u, mFP32);
-            Reg::Compares<uint32_t, CMPMODE::NE>(notZero, e, 0u, mFP32);
+            Reg::Compares<uint32_t, CMPMODE::NE>(notZero, (Reg::RegTensor<uint32_t>&)a0, 0u, mFP32);
             Reg::Compares<uint32_t, CMPMODE::LE>(invM, e, emaxv, mFP32);
             Reg::Select(e, emaxU, e, invM);                  // 次正规/指数不足 -> emax，scale 取 E8M0 下界
             Reg::Sub(e, e, emaxU, mFP32);                    // d = exp - emax
@@ -1187,7 +1187,7 @@ DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, sc
             Reg::RegTensor<uint32_t> e2, sh2, rv2;
             Reg::ShiftRights(e2, (Reg::RegTensor<uint32_t>&)am, SHR_NUM_FOR_FP32, mFP32);
             Reg::Compares<uint32_t, CMPMODE::NE>(notInf, e2, 255u, mFP32);
-            Reg::Compares<uint32_t, CMPMODE::NE>(notZero, e2, 0u, mFP32);
+            Reg::Compares<uint32_t, CMPMODE::NE>(notZero, (Reg::RegTensor<uint32_t>&)am, 0u, mFP32);
             Reg::Compares<uint32_t, CMPMODE::LE>(invM, e2, emaxv, mFP32);
             Reg::Select(e2, emaxU, e2, invM);
             Reg::Sub(e2, e2, emaxU, mFP32);
