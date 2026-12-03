@@ -131,7 +131,7 @@ aclnnStatus aclnnMseLossOut(
       <td class="tg-0pky">数据类型需要是self与target推导之后可转换的数据类型（参见<a href="../../../docs/zh/context/conversion_relationship.md" target="_blank">互转换关系</a>）。<br>当reduction的值为0时，out的shape与self和target<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>后的shape一致；当reduction的值为1或2时，out的shape与self、target做broadcast关系后，再reduce 0轴得到的tensor的shape一致（去掉第0轴后的shape，当输入为1维时out为0维标量）。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">-</td>
-      <td class="tg-0pky">0-8</td>
+      <td class="tg-0pky">0-7</td>
       <td class="tg-0pky">√</td>
     </tr>
     <tr>
