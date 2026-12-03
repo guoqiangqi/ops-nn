@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "error_util.h"
+#include "graph/types.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
@@ -187,8 +188,9 @@ ge::graphStatus CheckSupportedDtype(gert::TilingContext* context, const char* na
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus CheckStorageFormat(gert::TilingContext* context, const char* name, ge::Format format)
+ge::graphStatus CheckStorageFormat(gert::TilingContext* context, const char* name, ge::Format storageFormat)
 {
+    const auto format = static_cast<ge::Format>(ge::GetPrimaryFormat(storageFormat));
     OP_CHECK_IF(format != ge::FORMAT_ND,
                 OP_LOGE_FOR_INVALID_FORMAT(
                     context->GetNodeName(), name, ge::TypeUtils::FormatToSerialString(format).c_str(), "ND"),
