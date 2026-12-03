@@ -67,7 +67,15 @@ __aicore__ inline void ReduceOut(const SmallShapeCtx<SrcT>& ctx)
     // 本tile的N个slot基址：block[tile*N+i]（block_idx=N*tile+kCoreIdx，与AIC侧落盘一致）
     const uint64_t tileBlockBase = static_cast<uint64_t>(block_idx / coreSplitNum) * coreSplitNum;
 
-    const uint32_t rowsPerIt = (SS_REDUCE_CHUNK / nLen > 0) ? SS_REDUCE_CHUNK / nLen : 1;
+    uint32_t rowsPerIt = (SS_REDUCE_CHUNK / nLen > 0) ? SS_REDUCE_CHUNK / nLen : 1;
+    // y写回UB源对齐：acc按cnt紧凑布局，逐行写y的源偏移acc[rr*nLen]要求nLen为8元素(32B)倍数，
+    // 否则MTE3(UB→GM)的UB侧源地址非32B对齐触发aicore exception（如SDXL DW：ci=4/hwK=9→nLen=36，
+    // mLen=160、pieceCnt=32→每片5行，rr>=1即失配；GM侧非对齐无害，仅UB源受限）。nLen非8倍数时
+    // 收敛为逐行流水（rowsPerIt=1恒走acc[0]），代价仅为该类小nLen用例归约尾多rows-1轮同步往返；
+    // nLen为8倍数时批式流水不变（与tmp侧slotStride 32B对齐同源的守卫，见组拷贝注释）
+    if (nLen % 8U != 0) {
+        rowsPerIt = 1;
+    }
     TPipe pipe;
     TBuf<TPosition::VECIN> accBuf;
     TBuf<TPosition::VECIN> tmpBuf;
