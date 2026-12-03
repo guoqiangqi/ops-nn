@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -51,7 +51,7 @@ constexpr size_t MAX_LEN_SIMPLIFIED_KEY = 256;
 
 uint32_t optionalUbNum_0 = 0;
 // BF16 形态标志（scales1/scales2/zeroPoints1/zeroPoints2 任一为 BF16），用于 SingleN UB 尾部预留（issue #10333）
-uint32_t bf16Form = 0;
+
 uint32_t optionalUbNum_1 = 0;
 constexpr uint32_t MODEKEY_WEIGHT = 10000;
 constexpr uint32_t BIAS_WEIGHT = 1000;
@@ -115,35 +115,24 @@ static uint32_t CalcTilingKeyWithOptionalInput(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-// scales/zeroPoints 为 BF16 时，kernel 的 CopyIn 需要额外的 bf16 暂存区（fp32/int32 目标 4B +
-// bf16 暂存 2B = 6B/元素，issue #10333）。各缓冲按实际 dtype 逐项记账：记账小于实际开销时
-// TPipe 总量超出 UB 触发 CCU 507035。静态分母（normal 20 / splitD 22 / SingleN 16）按
-// fp32/int32 缓冲口径标定，BF16 额外量计入 optionalUbNum
+// 可选参数占用 ubFactor 的大小（每元素字节）：有 beta 和 scales2 时为新增场景。
+// BF16 单路（scales1/zp1）的源暂存位于 fp32 目标区切片内，元素级覆写序安全、不产生
+// 额外开销（issue #10333）；双路 scales2/zp2 的 bf16 暂存开销由 kernel 侧 scales2Buf/
+// zeroPoints2Buf 的 6B/元素 分配体现，计入 optionalUbNum_1
 static void CalcOptionalUbNum(const uint32_t hasScales2, const uint32_t hasBeta, const uint32_t hasZeroPoints1,
-                              const uint32_t hasZeroPoints2, const uint32_t scales1Bf16, const uint32_t scales2Bf16,
-                              const uint32_t zp1Bf16, const uint32_t zp2Bf16)
+                              const uint32_t hasZeroPoints2)
 {
     optionalUbNum_0 = 0;
-    bf16Form = (scales1Bf16 > INT_ZERO || scales2Bf16 > INT_ZERO || zp1Bf16 > INT_ZERO || zp2Bf16 > INT_ZERO) ?
-                   INT_ONE :
-                   INT_ZERO;
     optionalUbNum_1 = 0;
-    // SingleN：inQueueBeta（4B，hasBeta||hasScales2 时创建）+ scales2Buf/zeroPoints2Buf
-    // （4B+2B·bf）+ scales1 内联暂存扩展区（2B·s1bf），与 kernel 侧 optionNum 逐项对齐
-    optionalUbNum_1 = static_cast<uint32_t>(hasScales2 > INT_ZERO || hasBeta > INT_ZERO) * SIZE_FLOAT +
-                      static_cast<uint32_t>(hasScales2 > INT_ZERO) * (SIZE_FLOAT + scales2Bf16 * SIZE_HALF) +
-                      static_cast<uint32_t>(hasScales2 > INT_ZERO && hasZeroPoints2 > INT_ZERO) *
-                          (SIZE_FLOAT + zp2Bf16 * SIZE_HALF) +
-                      scales1Bf16 * SIZE_HALF + zp1Bf16 * SIZE_HALF;
-    // normal/splitD：beta（2B）+ zeroPoints1Buf（4B+2B·bf）+ scales1Buf（4B+2B·bf）+
-    // scales2 侧（4B+2B·bf + outQueueY2 2B + tmpBuf 4B）+ zeroPoints2Buf（4B+2B·bf）
     if (hasScales2 > INT_ZERO || hasBeta > INT_ZERO) {
-        optionalUbNum_0 = hasBeta * SIZE_HALF + hasZeroPoints1 * (SIZE_FLOAT + zp1Bf16 * SIZE_HALF) + SIZE_FLOAT +
-                          scales1Bf16 * SIZE_HALF + zp1Bf16 * SIZE_HALF;
+        optionalUbNum_0 = hasBeta * SIZE_HALF + hasZeroPoints1 * SIZE_FLOAT + SIZE_FLOAT;
+        optionalUbNum_1 = SIZE_FLOAT;
         if (hasScales2 > INT_ZERO) {
-            optionalUbNum_0 += SIZE_FLOAT + scales2Bf16 * SIZE_HALF + SIZE_HALF;
+            optionalUbNum_0 += SIZE_FLOAT + SIZE_HALF;
+            optionalUbNum_1 += SIZE_FLOAT;
             if (hasZeroPoints2 > INT_ZERO) {
-                optionalUbNum_0 += SIZE_FLOAT + zp2Bf16 * SIZE_HALF;
+                optionalUbNum_0 += SIZE_FLOAT;
+                optionalUbNum_1 += SIZE_FLOAT;
             }
         }
     }
@@ -193,14 +182,7 @@ ge::graphStatus GetOpDescInfo(gert::TilingContext* context, uint32_t& numCol, ui
     numCol = static_cast<uint32_t>(numColTmp);
     numRow = static_cast<uint32_t>(numRowTmp);
     float avgFactor = (numCol == INT_ZERO) ? 0.0f : 1.0f / static_cast<float>(numCol);
-    // BF16 的 scales/zeroPoints 在 kernel 侧需要额外的 bf16 暂存区（issue #10333）
-    const auto isBf16Desc = [context](size_t idx) {
-        auto* desc = context->GetInputDesc(idx);
-        return desc != nullptr && desc->GetDataType() == ge::DT_BF16 ? 1U : 0U;
-    };
-    CalcOptionalUbNum(hasScales2, hasBeta, hasZeroPoints1, hasZeroPoints2, isBf16Desc(SCALES1_INDEX),
-                      isBf16Desc(INPUT_IDX_SCALES2), isBf16Desc(INPUT_IDX_ZERO_POINTS1),
-                      isBf16Desc(INPUT_IDX_ZERO_POINTS2));
+    CalcOptionalUbNum(hasScales2, hasBeta, hasZeroPoints1, hasZeroPoints2);
     addRMSNormQuantTilingData.set_divMode(divMode ? INT_ONE : INT_ZERO);
     addRMSNormQuantTilingData.set_epsilon(epsilon);
     addRMSNormQuantTilingData.set_avgFactor(avgFactor);
@@ -257,13 +239,7 @@ static void CalcModeAndUbFactor(gert::TilingContext* context, const AddRmsNormQu
         splitDUbFactor = (tmp / BLOCK_ALIGN_NUM_32) * BLOCK_ALIGN_NUM_32;
     }
 
-    // BF16 形态预留 UB 尾部：VEC 硬件对 UB 末端存在保留区（实测 384B-896B，issue #10333），
-    // 暂存槽贴近预算尾部会触发 VEC UB 越界（507035）。BF16 形态本为缺陷形态（崩溃/尾部精度
-    // 错乱），收紧预算无现网回退；fp16 形态保持原预算零变化
-    if (bf16Form > INT_ZERO) {
-        uint64_t tmp = (actualMaxUbSize - 3072) / (static_cast<uint64_t>(16) + static_cast<uint64_t>(optionalUbNum_1));
-        singleUbFactor = (tmp / BLOCK_ALIGN_NUM_32) * BLOCK_ALIGN_NUM_32;
-    } else if (optionalUbNum_1 > INT_ZERO) {
+    if (optionalUbNum_1 > INT_ZERO) {
         uint64_t tmp = actualMaxUbSize / (static_cast<uint64_t>(16) + static_cast<uint64_t>(optionalUbNum_1));
         singleUbFactor = (tmp / BLOCK_ALIGN_NUM_32) * BLOCK_ALIGN_NUM_32;
     }

@@ -62,12 +62,9 @@ public:
         // pipe alloc memory to queue, the unit is Bytes
         Ppipe->InitBuffer(inQueueX, BUFFER_NUM, ubFactor * sizeof(TX));
         Ppipe->InitBuffer(inQueueGamma, BUFFER_NUM, ubFactor * sizeof(TX));
-        // BF16 scales 的 CopyIn 需要 fp32 目标区 + bf16 暂存区（4B + 2B，issue #10333）
-        if constexpr (is_same<TScale, float>::value) {
-            Ppipe->InitBuffer(scales1Buf, ubFactor * sizeof(float));
-        } else {
-            Ppipe->InitBuffer(scales1Buf, ubFactor * (sizeof(float) + sizeof(bfloat16_t)));
-        }
+        // scales1/beta 等单路参数的 bf16 源暂存于 fp32 目标区切片内（stageMul=1，元素级
+        // 覆写序安全，4B/元素即足，issue #10333）
+        Ppipe->InitBuffer(scales1Buf, ubFactor * sizeof(float));
         Ppipe->InitBuffer(outQueueY1, BUFFER_NUM, ubFactor * sizeof(TX));
 
         if constexpr (is_same<TX, half>::value || is_same<TX, bfloat16_t>::value) {
@@ -87,17 +84,13 @@ public:
         }
         if (hasZeroPoints1) {
             zeroPoints1Gm.SetGlobalBuffer((__gm__ TOffset*)zero_points1, numCol);
-            // BF16 zeroPoints 的 CopyIn 需要 fp32 目标区 + bf16 暂存区（issue #10333）
-            if constexpr (is_same<TOffset, int32_t>::value) {
-                Ppipe->InitBuffer(zeroPoints1Buf, ubFactor * sizeof(int32_t));
-            } else {
-                Ppipe->InitBuffer(zeroPoints1Buf, ubFactor * (sizeof(int32_t) + sizeof(bfloat16_t)));
-            }
+            Ppipe->InitBuffer(zeroPoints1Buf, ubFactor * sizeof(int32_t));
         }
         if (hasScales2) {
             Ppipe->InitBuffer(tmpBuf, ubFactor * sizeof(float));
             scales2Gm.SetGlobalBuffer((__gm__ TScale*)scales2, numCol);
             Ppipe->InitBuffer(outQueueY2, BUFFER_NUM, ubFactor * sizeof(TX));
+            // 双路 scales2 的 bf16 源暂存置于 fp32 目标区之外（6B/元素，issue #10333）
             if constexpr (is_same<TScale, float>::value) {
                 Ppipe->InitBuffer(scales2Buf, ubFactor * sizeof(float));
             } else {
@@ -221,12 +214,13 @@ private:
             inQueueBeta.EnQue(betaLocal);
         }
 
-        AddRmsNormQuantBase::CopyInScales<TScale>(scales1Buf, scales1Gm, numCol, ubFactor);
-        AddRmsNormQuantBase::CopyInZeroPoints<TOffset>(zeroPoints1Buf, zeroPoints1Gm, numCol, ubFactor, hasZeroPoints1);
+        AddRmsNormQuantBase::CopyInScales<TScale>(scales1Buf, scales1Gm, numCol, ubFactor, 1);
+        AddRmsNormQuantBase::CopyInZeroPoints<TOffset>(zeroPoints1Buf, zeroPoints1Gm, numCol, ubFactor, hasZeroPoints1,
+                                                       1);
         if (hasScales2) {
-            AddRmsNormQuantBase::CopyInScales<TScale>(scales2Buf, scales2Gm, numCol, ubFactor);
+            AddRmsNormQuantBase::CopyInScales<TScale>(scales2Buf, scales2Gm, numCol, ubFactor, 2);
             AddRmsNormQuantBase::CopyInZeroPoints<TOffset>(zeroPoints2Buf, zeroPoints2Gm, numCol, ubFactor,
-                                                           hasZeroPoints2);
+                                                           hasZeroPoints2, 2);
         }
     }
 

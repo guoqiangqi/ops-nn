@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -68,10 +68,9 @@ public:
     __aicore__ inline void initSingleNUbSize(GM_ADDR scales2, GM_ADDR zero_points1, GM_ADDR zero_points2, GM_ADDR beta)
     {
         // 逐项按每元素字节覆盖 unitBuf 之外的 UB buffer（issue #10333）：inQueueBeta
-        // （BUFFER_NUM=1，4B）、scales2Buf 与 zeroPoints2Buf（fp32/int32 目标 4B + BF16 暂存
-        // 2B = 6B）。BF16 scales1 的内联暂存扩展区（2B）位于四切片区之后、属 unitBuf 内部，
-        // 不在此扣除——四切片 16B + 扩展 2B = 18B 须完整落在 unitBuf 内，记账含扩展反而使
-        // unitBuf 缩小、暂存写入越出相邻缓冲（y1 大面积错乱）
+        // （BUFFER_NUM=1，4B）、scales2Buf 与 zeroPoints2Buf（双路 bf16 时 fp32/int32 目标
+        // 4B + bf16 暂存 2B = 6B）。单路的 scales1/zeroPoints1 bf16 源暂存于 fp32 目标区
+        // 切片内（stageMul=1，元素级覆写序安全），不产生额外开销
         const uint32_t scales2BufPerElem = (is_same<TScale, float>::value) ? sizeof(float) :
                                                                              (sizeof(float) + sizeof(bfloat16_t));
         const uint32_t zp2BufPerElem = (is_same<TOffset, int32_t>::value) ? sizeof(int32_t) :
@@ -79,12 +78,7 @@ public:
         uint32_t optionNum = static_cast<uint32_t>(hasBeta || hasScales2) * sizeof(float) +
                              static_cast<uint32_t>(hasScales2) * scales2BufPerElem +
                              static_cast<uint32_t>(hasScales2 && hasZeroPoints2) * zp2BufPerElem;
-        // BF16 形态与 tiling 侧同步预留 UB 尾部（2KB，issue #10333）：暂存槽位于四切片区
-        // 之后 [16ub, 20ub)，须远离 VEC 硬件保留的 UB 末端
         uint32_t ubSingleNSize = 191 * 1024;
-        if constexpr (is_same<TScale, bfloat16_t>::value || is_same<TOffset, bfloat16_t>::value) {
-            ubSingleNSize -= 2048;
-        }
         Ppipe->InitBuffer(unitBuf, ubSingleNSize - optionNum * ubFactor);
 
         if (hasBeta) {
@@ -127,9 +121,9 @@ private:
         }
 
         if (hasScales2) {
-            AddRmsNormQuantBase::CopyInScales<TScale>(scales2Buf, scales2Gm, numCol, ubFactor);
+            AddRmsNormQuantBase::CopyInScales<TScale>(scales2Buf, scales2Gm, numCol, ubFactor, 2);
             AddRmsNormQuantBase::CopyInZeroPoints<TOffset>(zeroPoints2Buf, zeroPoints2Gm, numCol, ubFactor,
-                                                           hasZeroPoints2);
+                                                           hasZeroPoints2, 2);
         }
     }
 
@@ -346,7 +340,7 @@ private:
         if constexpr (is_same<TScale, bfloat16_t>::value) {
             // bf16 源暂存置于 fp32 目标区（tmp 切片 4B/元素）之外，见 initSingleNUbSize 记账（issue #10333）
             // bf16 源暂存于四切片区之后的扩展槽（字节 16ub 起，记账见 CalcOptionalUbNum，issue #10333）
-            DataCopyCustom<TScale>(ubLocalQuant.template ReinterpretCast<TScale>()[8 * ubFactor], scales1Gm, numCol);
+            DataCopyCustom<TScale>(tmpLocalQuant.template ReinterpretCast<TScale>()[ubFactor], scales1Gm, numCol);
         } else { // float
             DataCopyCustom<TScale>(tmpLocalQuant.template ReinterpretCast<TScale>(), scales1Gm, numCol);
         }
@@ -398,7 +392,7 @@ private:
         }
 
         if constexpr (is_same<TScale, bfloat16_t>::value) {
-            Cast(tmpLocalQuant, ubLocalQuant.template ReinterpretCast<TScale>()[8 * ubFactor], RoundMode::CAST_NONE,
+            Cast(tmpLocalQuant, tmpLocalQuant.template ReinterpretCast<TScale>()[ubFactor], RoundMode::CAST_NONE,
                  numCol);
             PipeBarrier<PIPE_V>();
         }
@@ -411,8 +405,7 @@ private:
                 // bf16 源暂存于四切片区之后的扩展槽（字节 16ub 起 scales1、18ub 起 zp1，
                 // 记账见 CalcOptionalUbNum；scales1 fp32 已于 Quant_Mul 消费、y1 int8 输出
                 // 晚于本 Cast，时序安全，issue #10333）
-                DataCopyCustom<TOffset>(ubLocalQuant.template ReinterpretCast<TOffset>()[9 * ubFactor], zeroPoints1Gm,
-                                        numCol);
+                DataCopyCustom<TOffset>(sqxLocalQuant.ReinterpretCast<TOffset>()[ubFactor], zeroPoints1Gm, numCol);
             } else { // int32
                 DataCopyCustom<TOffset>(sqxLocalQuant.ReinterpretCast<TOffset>(), zeroPoints1Gm, numCol);
             }
@@ -420,8 +413,7 @@ private:
             SetFlag<HardEvent::MTE2_V>(eventMTE2V3Quant);
             WaitFlag<HardEvent::MTE2_V>(eventMTE2V3Quant);
             if constexpr (is_same<TOffset, bfloat16_t>::value) {
-                Cast(sqxLocalQuant, ubLocalQuant.template ReinterpretCast<TOffset>()[9 * ubFactor],
-                     RoundMode::CAST_NONE, numCol);
+                Cast(sqxLocalQuant, sqxLocalQuant.ReinterpretCast<TOffset>()[ubFactor], RoundMode::CAST_NONE, numCol);
             } else { // int32
                 Cast(sqxLocalQuant, sqxLocalQuant.ReinterpretCast<TOffset>(), RoundMode::CAST_NONE, numCol);
             }
