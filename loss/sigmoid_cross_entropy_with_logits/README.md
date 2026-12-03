@@ -75,7 +75,6 @@
 
 - 数据类型与格式：predict、target、loss 的数据类型必须一致，仅支持 fp16、bf16、fp32；数据格式仅支持 ND。
 - 形状与维数：predict、target、loss 三者的形状必须一致。
-- 动态 Shape 与动态 Rank：算子注册支持动态 Shape 与动态 Rank（DynamicShapeSupportFlag 与 DynamicRankSupportFlag 均为 true）；输入为未知 Rank（-2）时，loss 同样推导为未知 Rank，具体化后仍须满足上述形状一致约束。
 
 ## 调用说明
 

@@ -77,7 +77,6 @@ English | [简体中文](./README.md)
 
 - Data type and format: predict, target, and loss must have the same data type, and only fp16, bf16, and fp32 are supported. Only the ND data format is supported.
 - Shape and rank: predict, target, and loss must have the same shape.
-- Dynamic shape and dynamic rank: The operator is registered with dynamic shape and dynamic rank support (both DynamicShapeSupportFlag and DynamicRankSupportFlag are true). When the input is of unknown rank (-2), loss is also inferred as unknown rank; after concretization, the shape consistency constraint above must still be satisfied.
 
 ## Invocation Description
 
