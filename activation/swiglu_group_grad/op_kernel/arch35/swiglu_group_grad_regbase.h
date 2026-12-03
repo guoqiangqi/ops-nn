@@ -1747,7 +1747,12 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         return;
     }
 
+    constexpr int64_t mte3CoverElements = 32 / sizeof(DataType);
     int64_t reservedHidden = GetUltraWideReservedHidden();
+    if (reservedHidden > hiddenSize_) {
+        reservedHidden = hiddenSize_;
+    }
+    reservedHidden += mte3CoverElements; // 覆盖跨界块让出的头段
     if (reservedHidden > hiddenSize_) {
         reservedHidden = hiddenSize_;
     }
@@ -2082,11 +2087,15 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
 
     // The gate prefix is reserved for FP32 subtree partials until the second
     // SyncAll. No MTE3 write is issued to that region in phase one.
+    constexpr int64_t mte3AlignElements = 32 / sizeof(DataType);
     int64_t skippedGateElements = 0;
     if (chunkOffset < reservedHidden) {
         skippedGateElements = reservedHidden - chunkOffset;
         if (skippedGateElements > chunkElementCount) {
             skippedGateElements = chunkElementCount;
+        } else if (skippedGateElements < chunkElementCount) { // 跨界块：向上对齐
+            skippedGateElements =
+                (skippedGateElements + mte3AlignElements - 1) / mte3AlignElements * mte3AlignElements;
         }
     }
     int64_t copiedGateElements = chunkElementCount - skippedGateElements;
