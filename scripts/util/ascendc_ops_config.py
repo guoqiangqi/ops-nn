@@ -262,7 +262,7 @@ def gen_all_config(root_dir, soc, out_dir, skip_binary_info_config):
 
     for _json in all_json_files:
         gen_ops_config(_json, soc, config)
-        file_path = soc + _json.split(soc)[1]
+        file_path = Path(soc, os.path.relpath(_json, root_dir)).as_posix()
         with open(_json, "r+") as f:
             data = json.load(f)
             data["filePath"] = file_path

@@ -812,6 +812,21 @@ class AlternateLevelOutputLayout(unittest.TestCase):
             str(self.root / "ascend950"), "ascend950", str(self.config), True
         )
 
+    def test_descriptor_filepath_is_relative_to_soc_root(self):
+        soc_root = self.root / "ascend950-build" / "ascend950"
+        kernel_dir = soc_root / "lp_norm_v2"
+        kernel_dir.mkdir(parents=True)
+        self.descriptor("LpNormV2_fp32", directory=kernel_dir)
+
+        self.alternate.gen_all_config(
+            str(soc_root), "ascend950", str(self.config), True
+        )
+
+        descriptor = json.loads((kernel_dir / "LpNormV2_fp32.json").read_text())
+        self.assertEqual(
+            descriptor["filePath"], "ascend950/lp_norm_v2/LpNormV2_fp32.json"
+        )
+
     def test_full_level_layout_alternate_packaging(self):
         self.descriptor("LpNormV2_fp32")
         self.levels()
