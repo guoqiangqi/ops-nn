@@ -1072,6 +1072,14 @@ private:
                td_->margin > -1.0f / sqrt(static_cast<float>(td_->d)) + 1e-4f;
     }
 
+    __aicore__ inline bool CanProveScalarBroadcastZero() const
+    {
+        return IsSameType<X1T, float>::value && IsSameType<X2T, float>::value && td_->x2Num == 1 && td_->d >= 2 &&
+               td_->d <= 32 && td_->eps >= 0.0f && td_->eps <= 1e-12f && td_->margin >= -0.79f && td_->margin < 0.0f &&
+               td_->n >= COSINE_EMBEDDING_LOSS_CONST_REDUCTION_MIN_N && td_->x1Num <= td_->n / 4 &&
+               td_->targetNum <= td_->n / 4;
+    }
+
     __aicore__ inline bool CanScanZeroReduction() const
     {
         if (td_->reduction == COSINE_EMBEDDING_LOSS_REDUCTION_NONE) {
@@ -1084,7 +1092,7 @@ private:
             td_->usedCoreNum <= 0 || td_->x1Num <= 0 || td_->x2Num <= 0 || td_->targetNum <= 0) {
             return false;
         }
-        if (CanProveUnitFeatureZero() || CanProveOppositeIntegerZero()) {
+        if (CanProveUnitFeatureZero() || CanProveOppositeIntegerZero() || CanProveScalarBroadcastZero()) {
             return td_->n >= COSINE_EMBEDDING_LOSS_TARGET_SCAN_MIN_ROWS;
         }
         if (!(td_->margin >= 0.0f && td_->margin <= 1.0f)) {
@@ -1166,11 +1174,29 @@ private:
         // For d=1 and both magnitudes >= 1e-3, opposing signs give cos <= -0.999999
         // before rounding. The margin guard leaves room for FP32 rounding.
         const float lowerBound = CanProveOppositeIntegerZero() ? 1.0f : (CanProveUnitFeatureZero() ? 1e-3f : 0.0f);
+        float x1Lower = lowerBound;
+        float x1Upper = limit;
+        float x2Lower = lowerBound;
+        if (CanProveScalarBroadcastZero()) {
+            constexpr float minMagnitude = 1e-3f;
+            const float firstAbs = x1Nonnegative ? a : -a;
+            const float scalarAbs = x1Nonnegative ? -b : b;
+            if (!(firstAbs >= 2 * minMagnitude && firstAbs <= 0.5f * limit && scalarAbs >= minMagnitude &&
+                  scalarAbs <= limit)) {
+                return false;
+            }
+            // For magnitudes in [m, 4m] against an opposite scalar, the cosine
+            // is at most -2*sqrt(4)/(1+4) before applying epsilon. The margin
+            // leaves headroom for epsilon and FP32 rounding.
+            x1Lower = firstAbs * 0.5f;
+            x1Upper = firstAbs * 2.0f;
+            x2Lower = minMagnitude;
+        }
         const bool localZero = CheckBounds(tgtGm_, td_->targetNum, -1.0f, -1.0f) &&
-                               CheckBounds(x1Gm_, td_->x1Num, x1Nonnegative ? lowerBound : -limit,
-                                           x1Nonnegative ? limit : -lowerBound) &&
-                               CheckBounds(x2Gm_, td_->x2Num, x1Nonnegative ? -limit : lowerBound,
-                                           x1Nonnegative ? -lowerBound : limit);
+                               CheckBounds(x1Gm_, td_->x1Num, x1Nonnegative ? x1Lower : -x1Upper,
+                                           x1Nonnegative ? x1Upper : -x1Lower) &&
+                               CheckBounds(x2Gm_, td_->x2Num, x1Nonnegative ? -limit : x2Lower,
+                                           x1Nonnegative ? -x2Lower : limit);
         if (!ReduceWorkspaceBoolean(localZero)) {
             return false;
         }
