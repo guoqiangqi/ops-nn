@@ -270,6 +270,7 @@ aclnnStatus aclnnGather(
 
 - 确定性计算：
   - aclnnGather默认确定性实现。
+- FLOAT8_E8M0数据类型不支持非连续Tensor：当self、index或out为非连续Tensor时，接口内部的ViewCopy不支持FLOAT8_E8M0数据类型，传入该组合时返回ACLNN_ERR_PARAM_INVALID。
 
 ## 调用示例
 
