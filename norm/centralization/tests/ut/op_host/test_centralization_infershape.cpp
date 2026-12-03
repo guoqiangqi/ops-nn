@@ -80,7 +80,9 @@ TEST(CentralizationInferShape, CopyUnknownRank)
 
 TEST(CentralizationInferShape, CopyShapeRange)
 {
-    auto inferShapeRangeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Centralization")->infer_shape_range;
+    const auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("Centralization");
+    ASSERT_NE(opImpl, nullptr);
+    const auto inferShapeRangeFunc = opImpl->infer_shape_range;
     ASSERT_NE(inferShapeRangeFunc, nullptr);
 
     gert::Shape inputMin{2, 100, 4};
@@ -109,8 +111,9 @@ TEST(CentralizationInferShape, CopyShapeRange)
 
 TEST(CentralizationInferShape, InferDataTypeRegistered)
 {
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("Centralization"), nullptr);
-    EXPECT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("Centralization")->infer_datatype, nullptr);
+    const auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("Centralization");
+    ASSERT_NE(opImpl, nullptr);
+    EXPECT_NE(opImpl->infer_datatype, nullptr);
 }
 
 TEST(CentralizationInferShape, RejectRank0)
@@ -137,7 +140,9 @@ TEST(CentralizationInferShape, CopiesHighRankShape)
 
 TEST(CentralizationInferShape, ChecksCapacityBeforeCopyingRuntimeShape)
 {
-    const auto infer = gert::OpImplRegistry::GetInstance().GetOpImpl("Centralization")->infer_shape;
+    const auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("Centralization");
+    ASSERT_NE(opImpl, nullptr);
+    const auto infer = opImpl->infer_shape;
     ASSERT_NE(infer, nullptr);
     gert::Shape shape{1};
     auto holder = gert::InferShapeContextFaker()
@@ -170,7 +175,9 @@ TEST(CentralizationInferShape, ChecksCapacityBeforeCopyingRuntimeShape)
 
 TEST(CentralizationInferShape, RejectsEitherRangeBoundBeforeUpdatingOutput)
 {
-    const auto infer = gert::OpImplRegistry::GetInstance().GetOpImpl("Centralization")->infer_shape_range;
+    const auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("Centralization");
+    ASSERT_NE(opImpl, nullptr);
+    const auto infer = opImpl->infer_shape_range;
     ASSERT_NE(infer, nullptr);
     gert::Shape min{2}, max{3};
     gert::Range<gert::Shape> range(&min, &max);

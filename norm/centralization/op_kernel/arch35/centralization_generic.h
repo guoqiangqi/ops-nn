@@ -12,6 +12,7 @@
 #include "kernel_operator.h"
 #include "../../norm_common/reduce_common_regbase.h"
 #include "centralization_compensated_sum.h"
+#include "centralization_exact_sum.h"
 #include "centralization_tiling_data.h"
 
 namespace Centralization {

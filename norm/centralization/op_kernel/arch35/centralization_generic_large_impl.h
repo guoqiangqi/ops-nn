@@ -279,14 +279,13 @@ __aicore__ inline MeanHiLo CalculateMeanFromBase(int64_t base)
     }
     if constexpr (Extended && IsSameType<T, float>::value) {
         if (!IsFinitePair(slots[0].sum, slots[0].correction)) {
-            const float restore = ReductionRestoreFactor(tiling_->reduceCount);
-            const float scale = 1.0f / restore;
-            LargeCompensatedSum scaled{};
+            ExactFloatSum exact{};
             for (int64_t r = 0; r < tiling_->reduceCount; ++r) {
-                AddLargeCompensated(scaled, LoadInput(base + ReduceOffset(r)) * scale);
+                exact.Add(LoadInput(base + ReduceOffset(r)));
             }
-            auto mean = FinalizeMeanHiLo(scaled, tiling_->reduceCount);
-            return {mean.hi * restore, mean.lo * restore};
+            MeanHiLo mean;
+            exact.Mean(tiling_->reduceCount, mean.hi, mean.lo);
+            return mean;
         }
     }
     return FinalizeMeanHiLo(slots[0], tiling_->reduceCount);
