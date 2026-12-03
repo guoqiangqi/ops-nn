@@ -130,10 +130,23 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None.
+- Input and output constraints:
+  - pred, target, dout, and weight must have exactly the same shape (broadcast is not supported). Empty tensors (any dimension of length 0) and scalars (rank 0) are not supported.
+  - pred, dout, and weight must have the same data type, either FLOAT16 or FLOAT; target must be INT32; grad has the same data type as pred.
+  - Dynamic shapes are supported (-1 in shape indicates a dimension determined at run time). Dynamic ranks are supported (shape=[-2] indicates a rank determined at run time).
+  - Non-contiguous tensors are supported; contiguity is handled internally.
+
+- Attribute constraints:
+  - alpha: float scalar, valid domain (-∞, +∞), NaN not supported. Default 0.25.
+  - gamma: float scalar, valid domain (-∞, +∞), NaN not supported. Default 2.0.
+  - reduction: string, only "none"/"mean"/"sum" supported (case-insensitive). Default "mean".
+
+- Numerical stability and value range:
+  - $(1-p)^{\gamma}$ is computed as $\exp(\gamma \log(1-p))$ without intermediate overflow.
+  - pred is theoretically expected in the open interval (0, 1), but the implementation does not validate value ranges; users should ensure inputs are within reasonable bounds to avoid undefined behavior.
 
 ## Invocation Description
 
 | Invocation method | Sample Code | Description |
 | -------- | -------- | ---- |
-| Graph-mode invocation | [test_geir_softmax_focal_loss_grad.cpp](examples/test_geir_softmax_focal_loss_grad.cpp) | Invokes the SoftmaxFocalLossGrad operator through graph construction using the [operator IR](./op_graph/softmax_focal_loss_grad_proto.h). |
+| GE graph-mode invocation | [test_geir_softmax_focal_loss_grad.cpp](examples/test_geir_softmax_focal_loss_grad.cpp) | Invokes the SoftmaxFocalLossGrad operator through graph construction using the [operator IR](./op_graph/softmax_focal_loss_grad_proto.h). |
