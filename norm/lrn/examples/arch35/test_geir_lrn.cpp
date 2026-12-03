@@ -22,7 +22,7 @@
 #include "ge_error_codes.h"
 #include "ge_ir_build.h"
 #include "graph.h"
-#include "../op_graph/lrn_proto.h"
+#include "../../op_graph/lrn_proto.h"
 #include "tensor.h"
 #include "types.h"
 

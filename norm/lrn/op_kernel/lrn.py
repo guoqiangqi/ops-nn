@@ -148,12 +148,12 @@ class LRNTiling:
     c: int       # channels C
     hw: int      # H*W merged columns
     r: int       # depth_radius (exact runtime value for the window clipping)
-    bias: float
-    alpha: float
-    beta: float
     nb: int      # images per task (BATCH modes; 1 for CHUNK — task-grid
                  # arithmetic only, so a runtime TilingData field is the
                  # sanctioned channel, not the TilingKey)
+    bias: float
+    alpha: float
+    beta: float
 
 
 # ================================================================

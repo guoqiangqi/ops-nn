@@ -257,10 +257,10 @@ static ge::graphStatus LRNTilingFunc(gert::TilingContext *context)
     tilingData->c = cSize;
     tilingData->hw = hwSize;
     tilingData->r = depthRadius;
+    tilingData->nb = imagesPerTask;
     tilingData->bias = bias;
     tilingData->alpha = alpha;
     tilingData->beta = beta;
-    tilingData->nb = imagesPerTask;
 
     // ---- tiling key: tile-template selection (HwTile, CChunk, RTier) ----
     // GET_TPL_TILING_KEY takes the ACTUAL candidate values in TilingKey

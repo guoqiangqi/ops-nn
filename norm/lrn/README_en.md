@@ -5,8 +5,8 @@
 |Product             |  Support  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR/Ascend 950DT products</term>   |     √    |
-|  <term>Atlas A3 training products</term>   |     ×    |
-|  <term>Atlas A2 training products</term>     |     ×    |
+|  <term>Atlas A3 training products</term>   |     √    |
+|  <term>Atlas A2 training products</term>   |     √    |
 |  <term>Atlas 200I/500 A2 inference products</term>    |    ×    |
 |  <term>Atlas inference products</term>    |    ×    |
 |  <term>Atlas training products</term>    |    ×    |
@@ -51,4 +51,4 @@ Here, r denotes depth_radius, and the channel window win(c) = [max(0, c - r), mi
 
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| Graph mode | [test_geir_lrn.cpp](examples/test_geir_lrn.cpp) | Invokes the LRN operator by constructing a graph with the GE IR. |
+| Graph mode | [test_geir_lrn.cpp](examples/arch35/test_geir_lrn.cpp) | Invokes the LRN operator by constructing a graph with the GE IR. |

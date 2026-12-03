@@ -36,10 +36,10 @@ TILING_DATA_FIELD_DEF(int64_t, n)        // batch N
 TILING_DATA_FIELD_DEF(int64_t, c)        // channels C
 TILING_DATA_FIELD_DEF(int64_t, hw)       // H*W merged columns
 TILING_DATA_FIELD_DEF(int64_t, r)        // depth_radius (exact runtime value)
+TILING_DATA_FIELD_DEF(int64_t, nb)       // images per task (BATCH modes; 1 for CHUNK)
 TILING_DATA_FIELD_DEF(float, bias)
 TILING_DATA_FIELD_DEF(float, alpha)
 TILING_DATA_FIELD_DEF(float, beta)
-TILING_DATA_FIELD_DEF(int64_t, nb)       // images per task (BATCH modes; 1 for CHUNK)
 END_TILING_DATA_DEF
 REGISTER_TILING_DATA_CLASS(LRN, LRNTilingData)
 

@@ -22,51 +22,36 @@
 namespace ge {
 
 /**
- * @brief LRN. \n
- *
- * Formula (TF across-channels semantics):
- * @code
- * y[n, c, h, w] = x[n, c, h, w]
- *                 / (bias + alpha * sum_{j in win(c)} x[n, j, h, w]^2)^beta
- * win(c) = [max(0, c - depth_radius), min(C - 1, c + depth_radius)]
- * @endcode
- * The window is clipped at both channel boundaries; alpha is NOT divided
- * by the window width (TF/GEIR semantics). norm > 0 always holds because
- * bias > 0, so the power runs the stable exp(-beta * ln(norm)) path.
- *
- * @par Inputs:
- * 1 input tensor:
- * @li x: Input feature map. Shape is [N, C, H, W] (4-D NCHW).
- *        Supported data types: DT_FLOAT16 or DT_FLOAT (same-dtype only).
- *
- * @par Attributes:
- * @li depth_radius: Half-width of the channel summation window r; the
- *                   effective window is [max(0, c-r), min(C-1, c+r)].
- *                   Optional, Int, default 5, range [0, 48].
- * @li bias: Additive constant k of the norm (norm = bias + alpha * S).
- *           Optional, Float, default 1.0, must be > 0.
- * @li alpha: Scale of the window square-sum (NOT divided by the window
- *            width). Optional, Float, default 1.0, must be > 0.
- * @li beta: Exponent of the norm. Optional, Float, default 0.5.
- * @li norm_region: Normalization region; only "ACROSS_CHANNELS" is
- *                  supported (WITHIN_CHANNEL is rejected).
- *
- * @par Outputs:
- * 1 output tensor:
- * @li y: Normalized feature map. Same shape and data type as x.
- *
- * @attention Constraints:
- * @code{.c}
- * - x must be 4-D NCHW: N in [1, 4096], C in [1, 4096],
- *   H in [1, 8192], W in [1, 8192].
- * - depth_radius in [0, 48]; bias > 0 and alpha > 0 (norm > 0).
- * - norm_region must be "ACROSS_CHANNELS".
- * @endcode
- */
+*@brief Local Response Normalization .
 
+*@par Inputs:
+*One input, including:
+*x: A Tensor. Must be 4-D shape, and only support the following types: float16, float32 . \n
+
+*@par Attributes:
+*@li depth_radius: An optional int32, specifying the half-width of the normalization window. Defaults to "5".
+* under the caffe framework, if local_size is provided and is an odd number,
+* depth_radius = (local_size - 1) / 2. local_size is the number of channels to sum over (for ACROSS_CHANNELS)
+* or the side length of the square region to sum over (for WITHIN_CHANNEL).
+*@li bias: An optional float32. An offset, usually > 0 to avoid dividing by 0.
+* Defaults to "1.0".
+*@li alpha: An optional float32. A scaling factor, usually positive.
+* Defaults to "1.0".
+*@li beta: An optional float32. An exponent. Defaults to "0.75" for the caffe framework, Defaults to "0.5" for others.
+*@li norm_region: An optional string. A mode option. "ACROSS_CHANNELS":0. Defaults to "ACROSS_CHANNELS" . \n
+
+*@par Outputs:
+*y: A Tensor. Has the same data type and shape as "x" . \n
+
+* @attention Constraints:
+* This operator will be deprecated in the future. Replace it with LayerNorm operator. \n
+
+*@par Third-party framework compatibility:
+* Compatible with the TensorFlow operator LRN.
+*/
 REG_OP(LRN)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(x, TensorType({DT_FLOAT16,DT_FLOAT}))
+    .OUTPUT(y, TensorType({DT_FLOAT16,DT_FLOAT}))
     .ATTR(depth_radius, Int, 5)
     .ATTR(bias, Float, 1.0)
     .ATTR(alpha, Float, 1.0)
