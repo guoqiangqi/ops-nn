@@ -149,7 +149,7 @@ aclnnStatus aclnnForeachNorm(
       <td>out (aclTensorList*)</td>
       <td>Output</td>
       <td>Output tensor list of the norm operation, corresponding to `y` in the corresponding formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter have the same data type.</li><li>Shape size is 1.</li><li>The data type and data format are the same as those of input parameter `x`, and the shape size is greater than or equal to that of input parameter `x`.</li></ul></td>
+      <td><ul><li>The number of tensors in this parameter is the same as that of input parameter `x`; when `x` is an empty list, `out` is also an empty list.</li><li>All tensors in this parameter have the same data type.</li><li>Shape size of each tensor is 1, that is, empty tensors in the list are not supported.</li><li>The data type and data format are the same as those of input parameter `x`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -207,16 +207,22 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
       <td>x, scalar, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>The data types of x, scalar, and out are not supported.</td>
     </tr>
     <tr>
       <td>The data types of x and out are inconsistent.</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
+      <td>Ascend 950PR&950DT products: The tensor list length of x or out exceeds 256.</td>
+    </tr>
+    <tr>
+      <td>x or out uses private storage formats such as FRACTAL_NZ; non-private formats such as NCHW are normalized to ND without interception.</td>
+    </tr>
+    <tr>
+      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="4">561002</td>
       <td>The shape size of out is not 1.</td>
     </tr>
     <tr>
@@ -224,6 +230,9 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
     </tr>
     <tr>
       <td>The dimensions of tensors in x or out exceed 8.</td>
+    </tr>
+    <tr>
+      <td>The number of tensors in x and out is inconsistent.</td>
     </tr>
   </tbody></table>
 
