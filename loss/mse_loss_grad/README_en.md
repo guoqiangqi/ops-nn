@@ -11,7 +11,7 @@ English | [简体中文](./README.md)
 | <term>Atlas A2 training series products/Atlas A2 inference series products</term> | √ |
 | <term>Atlas 200I/500 A2 inference products</term> | × |
 | <term>Atlas inference products</term> | √ |
-| <term>Atlas training products</term> | × |
+| <term>Atlas training products</term> | √ |
 
 ## Function
 
