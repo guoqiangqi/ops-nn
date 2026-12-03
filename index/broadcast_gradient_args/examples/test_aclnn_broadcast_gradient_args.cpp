@@ -153,20 +153,38 @@ int main()
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
+    // 失败路径统一释放已申请的 device 资源，避免样例在出错时泄漏
+    auto cleanup = [&]() {
+        aclDestroyTensor(x1);
+        aclDestroyTensor(x2);
+        aclDestroyTensor(y1);
+        aclDestroyTensor(y2);
+        aclrtFree(x1DeviceAddr);
+        aclrtFree(x2DeviceAddr);
+        aclrtFree(y1DeviceAddr);
+        aclrtFree(y2DeviceAddr);
+        if (workspaceSize > 0) {
+            aclrtFree(workspaceAddr);
+        }
+        aclrtDestroyStream(stream);
+        aclrtResetDevice(deviceId);
+        aclFinalize();
+    };
+
     // 调用aclnnBroadcastGradientArgs第二段接口
     ret = aclnnBroadcastGradientArgs(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBroadcastGradientArgs failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBroadcastGradientArgs failed. ERROR: %d\n", ret); cleanup(); return ret);
 
     // 4. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); cleanup(); return ret);
 
     // 5. 获取输出的实际shape（动态shape关键步骤），并将device侧结果拷贝至host侧
     bool compareOk = true;  // 与期望值比对，避免“只打印不判定”
     int64_t* y1ViewDims = nullptr;
     uint64_t y1ViewDimsNum = 0;
     ret = aclGetViewShape(y1, &y1ViewDims, &y1ViewDimsNum);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclGetViewShape y1 failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclGetViewShape y1 failed. ERROR: %d\n", ret); cleanup(); return ret);
     int64_t y1Size = 1;
     for (uint64_t i = 0; i < y1ViewDimsNum; i++) {
         y1Size *= y1ViewDims[i];
@@ -175,7 +193,7 @@ int main()
         std::vector<int32_t> y1ResultData(y1Size, 0);
         ret = aclrtMemcpy(y1ResultData.data(), y1ResultData.size() * sizeof(int32_t), y1DeviceAddr,
                           y1Size * sizeof(int32_t), ACL_MEMCPY_DEVICE_TO_HOST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y1 result failed. ERROR: %d\n", ret); return ret);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y1 result failed. ERROR: %d\n", ret); cleanup(); return ret);
         for (int64_t i = 0; i < y1Size; i++) {
             LOG_PRINT("y1[%ld] is: %d\n", i, y1ResultData[i]);
         }
@@ -194,7 +212,7 @@ int main()
     int64_t* y2ViewDims = nullptr;
     uint64_t y2ViewDimsNum = 0;
     ret = aclGetViewShape(y2, &y2ViewDims, &y2ViewDimsNum);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclGetViewShape y2 failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclGetViewShape y2 failed. ERROR: %d\n", ret); cleanup(); return ret);
     int64_t y2Size = 1;
     for (uint64_t i = 0; i < y2ViewDimsNum; i++) {
         y2Size *= y2ViewDims[i];
@@ -203,7 +221,7 @@ int main()
         std::vector<int32_t> y2ResultData(y2Size, 0);
         ret = aclrtMemcpy(y2ResultData.data(), y2ResultData.size() * sizeof(int32_t), y2DeviceAddr,
                           y2Size * sizeof(int32_t), ACL_MEMCPY_DEVICE_TO_HOST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y2 result failed. ERROR: %d\n", ret); return ret);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y2 result failed. ERROR: %d\n", ret); cleanup(); return ret);
         for (int64_t i = 0; i < y2Size; i++) {
             LOG_PRINT("y2[%ld] is: %d\n", i, y2ResultData[i]);
         }
