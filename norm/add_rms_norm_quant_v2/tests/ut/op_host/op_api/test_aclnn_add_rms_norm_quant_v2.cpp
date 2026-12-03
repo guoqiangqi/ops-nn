@@ -63,9 +63,10 @@ struct Ascend950DtypeCase {
     aclDataType y2Dtype{ACL_INT8};
     aclDataType xOutDtype{ACL_FLOAT16};
     aclDataType resOutDtype{ACL_FLOAT16};
+    vector<int64_t> resOutShape{8, 64};
 };
 
-static aclnnStatus RunAscend950DtypeCase(const Ascend950DtypeCase& testCase)
+static aclnnStatus RunAscend950DtypeCase(const Ascend950DtypeCase& testCase, bool hasXOut = true)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -79,11 +80,12 @@ static aclnnStatus RunAscend950DtypeCase(const Ascend950DtypeCase& testCase)
     auto y1 = TensorDesc({8, 64}, testCase.y1Dtype, ACL_FORMAT_ND);
     auto y2 = TensorDesc({8, 64}, testCase.y2Dtype, ACL_FORMAT_ND);
     auto xOut = TensorDesc({8, 64}, testCase.xOutDtype, ACL_FORMAT_ND);
-    auto resOut = TensorDesc({8, 64}, testCase.resOutDtype, ACL_FORMAT_ND);
+    auto resOut = TensorDesc(testCase.resOutShape, testCase.resOutDtype, ACL_FORMAT_ND);
+    aclTensor* xOutPtr = hasXOut ? xOut.ToAclTypeRawPtr() : nullptr;
 
     auto ut = OP_API_UT(aclnnAddRmsNormQuantV2,
                         INPUT(x1, x2, gamma, scales1, scales2, zeroPoints1, zeroPoints2, beta, -1L, 1e-5, true),
-                        OUTPUT(y1, y2, xOut, resOut));
+                        OUTPUT(y1, y2, xOutPtr, resOut));
 
     uint64_t workspaceSize = 0;
     return ut.TestGetWorkspaceSize(&workspaceSize);
@@ -247,14 +249,14 @@ TEST_F(l2_add_rms_norm_quant_v2_test, legacy_first_quant_param_conversions_remai
     }
 }
 
-TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_requires_x_out_with_optional_res_and_beta)
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_requires_at_least_one_nonquantized_output)
 {
     for (bool hasResOut : {false, true}) {
         for (bool hasBeta : {false, true}) {
             for (bool divMode : {false, true}) {
                 SCOPED_TRACE(testing::Message() << "res=" << hasResOut << " beta=" << hasBeta << " div=" << divMode);
                 EXPECT_EQ(RunOutputContractCase(op::SocVersion::ASCEND950, false, hasResOut, hasBeta, divMode),
-                          ACLNN_ERR_PARAM_NULLPTR);
+                          hasResOut ? ACLNN_SUCCESS : ACLNN_ERR_PARAM_NULLPTR);
             }
         }
     }
@@ -324,6 +326,17 @@ TEST_F(l2_add_rms_norm_quant_v2_test, gamma_2d_not_matching_x_is_rejected_on_asc
 TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_accepts_v1_aligned_dtype_relations)
 {
     EXPECT_EQ(RunAscend950DtypeCase(Ascend950DtypeCase()), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_res_only_still_validates_dtype_and_shape)
+{
+    Ascend950DtypeCase testCase;
+    EXPECT_EQ(RunAscend950DtypeCase(testCase, false), ACLNN_SUCCESS);
+    testCase.resOutDtype = ACL_FLOAT;
+    EXPECT_EQ(RunAscend950DtypeCase(testCase, false), ACLNN_ERR_PARAM_INVALID);
+    testCase.resOutDtype = ACL_FLOAT16;
+    testCase.resOutShape = {1, 64};
+    EXPECT_EQ(RunAscend950DtypeCase(testCase, false), ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_rejects_x2_dtype_mismatch)
