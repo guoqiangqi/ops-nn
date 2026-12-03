@@ -17,12 +17,6 @@
 using namespace AscendC;
 using namespace GroupedQuantMax;
 
-namespace GroupedQuantMax {
-// 写核在 MTE3 上完成 coreGroupMax 写回后再发同步信号；读核在 MTE2 上等待信号，
-// 保证归并读不早于所有核的写回完成（默认 {PIPE_ALL, PIPE_ALL} 在部分场景不保证该可见性）。
-constexpr AscendC::SyncAllConfig GQM_SYNC_ALL_CONFIG = {PIPE_MTE3, PIPE_MTE2};
-} // namespace GroupedQuantMax
-
 template <uint64_t RoundMode>
 __global__ __aicore__ void grouped_quant_max(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax,
                                              GM_ADDR workspace, GM_ADDR tiling)
@@ -35,7 +29,7 @@ __global__ __aicore__ void grouped_quant_max(GM_ADDR x, GM_ADDR scale, GM_ADDR g
     GM_ADDR usrWorkspace = GetUserWorkspace(workspace);
     op.Init(x, scale, groupList, y, amax, usrWorkspace);
     op.Process();
-    SyncAll<true, GQM_SYNC_ALL_CONFIG>();
+    SyncAll();
     op.MergeAmax();
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
 }
