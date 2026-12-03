@@ -1041,6 +1041,24 @@ TEST_F(TfMergeWeightQuantFusionPassTest, Pattern6ConcatDirectNotChanged)
     EXPECT_NE(GetInputFormat(graph, "cube", kCubeFilterPort), FORMAT_HWCN);
 }
 
+// M1 case2b: a pattern6 MatMulV2 whose output reaches the AscendDequant directly (no Add/BiasAdd
+// in between) matched no legacy pattern either (the legacy pattern6 requires the intermediary),
+// the tightened anchor must skip it and no format mutation may happen
+TEST_F(TfMergeWeightQuantFusionPassTest, Pattern6DirectDequantNotChanged)
+{
+    TfMergeQuantTestGraph tg("p6_direct_dequant");
+    QuantChainOptions opt;
+    opt.cubeType = "MatMulV2";
+    opt.withWeightQuant = false;
+    auto graph = BuildQuantChain(tg, opt);
+    ASSERT_NE(graph, nullptr);
+    EXPECT_EQ(RunTfMergeWeightQuantPass(graph), GRAPH_NOT_CHANGED);
+    // the pattern6 HWCN weight update did not happen either
+    EXPECT_NE(GetInputFormat(graph, "cube", kCubeFilterPort), FORMAT_HWCN);
+    // the dequant still consumes the cube output directly
+    EXPECT_EQ(PeerInType(graph, "dequant", kQuantInputPort), "MatMulV2");
+}
+
 // M1 case3: a Conv3D on the split chain feeding a Concat directly matched no legacy pattern
 // (pattern5 cube set is {Conv2D} only and pattern4 requires the BiasAdd in between)
 TEST_F(TfMergeWeightQuantFusionPassTest, SplitConv3DDirectConcatNotChanged)
