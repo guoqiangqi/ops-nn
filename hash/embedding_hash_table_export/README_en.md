@@ -101,7 +101,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>filtered_export_flag</td>
       <td>Input Attribute</td>
-      <td>Whether to filter the export by admission flag; the default value is false.</td>
+      <td>Whether to filter the export by admission flag; the default value is false. When true, unfilled positions hold keys = -1 and 0 elsewhere.</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
@@ -111,6 +111,7 @@ English | [简体中文](./README.md)
 
 - Each element of embedding_dims and bucket_sizes must be greater than 0.
 - Each element of table_sizes must be no less than the actual number of valid entries of the corresponding table.
+- When filtered_export_flag is true, the export result must be truncated to the number of exported entries before being fed to Import.
 
 ## Invocation Description
 

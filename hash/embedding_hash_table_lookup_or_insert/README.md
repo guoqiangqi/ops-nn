@@ -121,7 +121,7 @@
 
 ## 约束说明
 
-无
+- `bucket_size`必须大于0；`filter_key_flag=true`、`default_key_or_value=false`且所有key均等于`filter_key`时允许桶数为非正数。空`keys`返回空张量。
 
 ## 调用说明
 

@@ -12,6 +12,7 @@
  * \file init_embedding_hash_table_tiling_arch35.cpp
  * \brief InitEmbeddingHashTable tiling impl
  */
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -132,7 +133,8 @@ ge::graphStatus Tiling4InitEmbeddingHashTable(gert::TilingContext* context)
     int64_t threadDim = std::min(static_cast<uint32_t>(compileInfo->maxThread), MAX_THREAD);
     int64_t numBlocks = CeilDiv(static_cast<int64_t>(*bucketSize), threadDim);
     numBlocks = std::min(numBlocks, compileInfo->coreNum);
-    context->SetBlockDim(numBlocks);
+    // bucket_size 为 0 时仍需合法启动配置（核内无桶可写，空转返回）
+    context->SetBlockDim(std::max<int64_t>(1, numBlocks));
 
     context->SetTilingKey(0);
     tiling.set_bucketSize(static_cast<int64_t>(*bucketSize));
