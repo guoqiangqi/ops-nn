@@ -193,4 +193,4 @@ __aicore__ inline void DeformableOffset<T, T1, T2>::Process()
 }
 
 } // namespace DeformableOffsets
-#endif // DEFORMABLE_OFFSETS_H
+#endif // DEFORMABLE_OFFSET_H
