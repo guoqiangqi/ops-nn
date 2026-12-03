@@ -71,7 +71,7 @@
     <tr>
       <td>filter_flags</td>
       <td>输入</td>
-      <td>准入标志，1 表示准入。</td>
+      <td>准入标志，1表示准入。</td>
       <td>UINT8</td>
       <td>ND</td>
     </tr>
@@ -88,7 +88,7 @@
 
 - embedding_dims、bucket_sizes 各元素值必须大于 0。
 - 四列表实例数相等且等于表数；counters、filter_flags 不短于 keys；values 元素数等于 keys 元素数 × embedding_dim。
-- keys 为空时不做任何操作。
+- keys为空时不做任何操作。
 
 ## 调用说明
 
