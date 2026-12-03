@@ -156,6 +156,8 @@ protected:
             // Block-level Load3D context: the whole block window stays in L1
             // and the chunk loop selects its window via POSM.
             Load3DCtx ctx = setupLoad3d_(blockCtx, tiling, blockWindow, scheme_.BlockBasePosM(blockCtx, tiling));
+            bool l0bLoaded = false;
+
             if (blockCtx.singleCoreBatch <= 1) {
                 scheme_.LoadFmapWindow(tiling, fmapGm, al1, blockWindow.curHi, blockWindow.hiStart, blockWindow.curWi,
                                        blockWindow.wiStart, 0, curGroupCin);
@@ -164,7 +166,7 @@ protected:
                 SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
                 WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
                 ProcessChunks(blockCtx, tiling, l1Layout, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm, kTotalCur,
-                              y, y1, groupPlan.groupCoutOff, needLoadBias, al1, bl1, ctx, l0pp);
+                              y, y1, groupPlan.groupCoutOff, needLoadBias, l0bLoaded, al1, bl1, ctx, l0pp);
             } else if (!enableBatchDoubleBuffer) {
                 loadWeight_(blockCtx, tiling, filterGm, bl1);
                 SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
@@ -178,7 +180,8 @@ protected:
                     SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
                     WaitFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
                     ProcessChunks(blockCtx, tiling, l1Layout, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm,
-                                  kTotalCur, y, y1, groupPlan.groupCoutOff, needLoadBias, al1, bl1, ctx, l0pp);
+                                  kTotalCur, y, y1, groupPlan.groupCoutOff, needLoadBias, l0bLoaded, al1, bl1, ctx,
+                                  l0pp);
                     if (batchIdx + 1 < blockCtx.singleCoreBatch) {
                         SetFlag<HardEvent::MTE1_MTE2>(EVT_BATCH_BUF0);
                         WaitFlag<HardEvent::MTE1_MTE2>(EVT_BATCH_BUF0);
@@ -216,7 +219,8 @@ protected:
                     WaitFlag<HardEvent::MTE2_MTE1>(curBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
                     LocalTensor<FmapT> al1Cur(TPosition::A1, curBuf * l1Layout.al1BufBytes, al1ElemPerBuf);
                     ProcessChunks(blockCtx, tiling, l1Layout, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm,
-                                  kTotalCur, y, y1, groupPlan.groupCoutOff, needLoadBias, al1Cur, bl1, ctx, l0pp);
+                                  kTotalCur, y, y1, groupPlan.groupCoutOff, needLoadBias, l0bLoaded, al1Cur, bl1, ctx,
+                                  l0pp);
                     if (batchIdx + DOUBLE_BUFFER_NUM < blockCtx.singleCoreBatch) {
                         SetFlag<HardEvent::MTE1_MTE2>(curBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
                     }
@@ -239,10 +243,19 @@ protected:
                                               LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1,
                                               LocalTensor<L0cT>& cl0, uint32_t curM, uint32_t curMAlign, uint32_t mmadN,
                                               uint32_t kTotalCur, const Load3DCtx& ctx, const L1Layout& l1Layout,
-                                              bool& needLoadBias, uint32_t nOff, uint32_t curN, uint32_t& l0pp) const
+                                              bool& needLoadBias, bool& l0bLoaded, uint32_t nOff, uint32_t curN,
+                                              uint32_t& l0pp) const
     {
         const uint32_t kL0Chunk = (isKernel1x1Ib && tiling.kL0 > 64u) ? 64u : tiling.kL0;
         uint32_t kL0MaxIter = static_cast<uint32_t>(CeilDiv(kTotalCur, kL0Chunk));
+        // SmallWeight fast path: the whole per-core weight slice fits L0B and one kL0
+        // chunk covers the full K — BL1->L0B is copied once per group (l0bLoaded) and
+        // every M chunk / N tile reuses the resident copy (no per-tile BL0 reloads).
+        uint32_t wK1 = static_cast<uint32_t>(CeilDiv(tiling.kBL1, BlockCtx::GK0));
+        uint32_t wN1 = static_cast<uint32_t>(AlignB(blockCtx.actualCo, GN0) / GN0);
+        bool l0bFull = kL0MaxIter == 1 && blockCtx.actualCo <= tiling.nL0 &&
+                       static_cast<uint32_t>(tiling.kBL1) >= kTotalCur &&
+                       wK1 * wN1 * GN0 * BlockCtx::GK0 * sizeof(WeightT) <= ASC_L0B_SIZE;
         MmadParams mmadParams;
         const uint32_t innerBatch = isInnerBatchFlag ? blockCtx.curIb : 1;
         initMmadParams_(tiling, mmadParams, isKernel1x1Ib ? curM : curMAlign, mmadN, innerBatch, isKernel1x1Ib);
@@ -267,7 +280,8 @@ protected:
             uint32_t buf = l0pp & 1;
             event_t ev = static_cast<event_t>(buf);
             LocalTensor<FmapT> al0(TPosition::A2, buf * AL0_BUF_BYTES, BlockCtx::AL0_BUF_ELEMS);
-            LocalTensor<WeightT> bl0(TPosition::B2, buf * BL0_BUF_BYTES, BlockCtx::BL0_BUF_ELEMS);
+            LocalTensor<WeightT> bl0(TPosition::B2, l0bFull ? 0 : buf * BL0_BUF_BYTES,
+                                     l0bFull ? ASC_L0B_SIZE / sizeof(WeightT) : BlockCtx::BL0_BUF_ELEMS);
 
             WaitFlag<HardEvent::M_MTE1>(ev);
             if (isInnerBatchFlag && !isKernel1x1Ib) {
@@ -281,7 +295,14 @@ protected:
             } else {
                 loadAl0_(al1, al0, kOff, curKAL0, ctx);
             }
-            loadBl0_(blockCtx, bl0, bl1, kOff, curK, nOff, mmadN);
+            if (l0bFull) {
+                if (!l0bLoaded) {
+                    loadBl0_(blockCtx, bl0, bl1, 0, tiling.kBL1, 0, mmadN);
+                    l0bLoaded = true;
+                }
+            } else {
+                loadBl0_(blockCtx, bl0, bl1, kOff, curK, nOff, mmadN);
+            }
             if (tiling.hasBias) {
                 if (needLoadBias) {
                     WaitFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
@@ -324,8 +345,8 @@ protected:
                                          GlobalTensor<uint64_t>& scale0Gm, GlobalTensor<uint64_t>& scale1Gm,
                                          GlobalTensor<float>& reluWeight0Gm, GlobalTensor<float>& reluWeight1Gm,
                                          uint32_t kTotalCur, GM_ADDR y, GM_ADDR y1, uint32_t groupCoutOff,
-                                         bool& needLoadBias, LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1,
-                                         Load3DCtx& ctx, uint32_t& l0pp) const
+                                         bool& needLoadBias, bool& l0bLoaded, LocalTensor<FmapT>& al1,
+                                         LocalTensor<WeightT>& bl1, Load3DCtx& ctx, uint32_t& l0pp) const
     {
         typename Scheme::ChunkIter chunkIter;
         SpatialChunk chunk;
@@ -375,7 +396,7 @@ protected:
                     WaitFlag<HardEvent::FIX_M>(EVT_CL0_DONE);
                 }
                 MmadAccumulateTile(blockCtx, tiling, al1, bl1, cl0, chunk.curM, chunk.curMAlign, curMmadN, kTotalCur,
-                                   ctx, l1Layout, needLoadBias, nOff, curN, l0pp);
+                                   ctx, l1Layout, needLoadBias, l0bLoaded, nOff, curN, l0pp);
                 if (isInnerBatchFlag) {
                     SetFlag<HardEvent::M_FIX>(EVT_CL0_DONE);
                     WaitFlag<HardEvent::M_FIX>(EVT_CL0_DONE);
