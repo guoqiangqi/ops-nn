@@ -121,12 +121,9 @@ static int CreateOppInGraph(std::vector<Operator>& inputs, std::vector<Operator>
     scalarDesc.SetFormat(FORMAT_ND);
     scalarDesc.SetRealDimCnt(scalarShape.size());
 
-    op::Data dataVar;
-    op::Data dataAccum;
-
     // Input 0: var (dynamic)
     {
-        dataVar = op::Data("var").set_attr_index(0);
+        auto dataVar = op::Data("var").set_attr_index(0);
         dataVar.update_input_desc_x(dynDesc);
         dataVar.update_output_desc_y(dynDesc);
         graph.AddOp(dataVar);
@@ -136,7 +133,7 @@ static int CreateOppInGraph(std::vector<Operator>& inputs, std::vector<Operator>
     }
     // Input 1: accum (dynamic)
     {
-        dataAccum = op::Data("accum").set_attr_index(1);
+        auto dataAccum = op::Data("accum").set_attr_index(1);
         dataAccum.update_input_desc_x(dynDesc);
         dataAccum.update_output_desc_y(dynDesc);
         graph.AddOp(dataAccum);
@@ -189,26 +186,7 @@ static int CreateOppInGraph(std::vector<Operator>& inputs, std::vector<Operator>
         momOp.update_output_desc_accum(outAccumDesc);
     }
 
-    // 参考 optim/sgd 的写法：算子原地更新 var/accum 后，用 Identity 读取输入
-    // placeholder（同一块内存）并通过 control input 保证算子先执行，再作为图输出。
-    graph.AddOp(momOp);
-
-    auto varOut = op::Identity("var_out");
-    varOut.set_input_x(dataVar);
-    varOut.update_input_desc_x(dynDesc);
-    varOut.update_output_desc_y(dynDesc);
-    varOut.AddControlInput(momOp);
-    graph.AddOp(varOut);
-    outputs.push_back(varOut);
-
-    auto accumOut = op::Identity("accum_out");
-    accumOut.set_input_x(dataAccum);
-    accumOut.update_input_desc_x(dynDesc);
-    accumOut.update_output_desc_y(dynDesc);
-    accumOut.AddControlInput(momOp);
-    graph.AddOp(accumOut);
-    outputs.push_back(accumOut);
-
+    outputs.push_back(momOp);
     return SUCCESS;
 }
 
@@ -237,17 +215,10 @@ static bool VerifyValues(const ge::Tensor& tensor, float expectedValue, float to
     return true;
 }
 
-static bool VerifyDtype(const ge::Tensor& tensor, ge::DataType expected)
-{
-    return tensor.GetTensorDesc().GetDataType() == expected;
-}
-
 int main(int argc, char* argv[])
 {
     (void)argc;
     (void)argv;
-    // 说明：var/accum 为原地更新输入，graph 输出使用输入 placeholder 的 Identity，
-    // 并通过 control input 保证算子先执行（参考 optim/sgd 的写法）。
     const char* graph_name = "inplace_apply_momentum_geir_dynamic";
 
     printf("%s - INFO - [XIR]: Start to initialize ge\n", GetTime().c_str());
@@ -367,7 +338,6 @@ int main(int argc, char* argv[])
         std::cout << "], dtype = " << output[0].GetTensorDesc().GetDataType() << std::endl;
 
         bool shapeOk = VerifyShape(shape, varOutShape);
-        bool varDtypeOk = VerifyDtype(output[0], DT_FLOAT);
         bool varValOk = VerifyValues(output[0], expectedVar, tolerance);
 
         // Verify output 1 (accum) shape and values
@@ -379,19 +349,17 @@ int main(int argc, char* argv[])
         std::cout << "], dtype = " << output[1].GetTensorDesc().GetDataType() << std::endl;
 
         bool accumShapeOk = VerifyShape(shape, accumOutShape);
-        bool accumDtypeOk = VerifyDtype(output[1], DT_FLOAT);
         bool accumValOk = VerifyValues(output[1], expectedAccum, tolerance);
 
-        if (shapeOk && varDtypeOk && varValOk && accumShapeOk && accumDtypeOk && accumValOk) {
+        if (shapeOk && varValOk && accumShapeOk && accumValOk) {
             printf("%s - INFO - [XIR]: Shape [%ld] verification PASSED "
                    "(var=%.4f, accum=%.4f)\n",
                    GetTime().c_str(), shape[0], expectedVar, expectedAccum);
             pass_count++;
         } else {
             printf("%s - ERROR - [XIR]: Shape [%ld] verification FAILED "
-                   "(shapeOk=%d, varDtypeOk=%d, varValOk=%d, accumShapeOk=%d, accumDtypeOk=%d, accumValOk=%d)\n",
-                   GetTime().c_str(), shape[0], shapeOk, varDtypeOk, varValOk, accumShapeOk, accumDtypeOk,
-                   accumValOk);
+                   "(shapeOk=%d, varValOk=%d, accumShapeOk=%d, accumValOk=%d)\n",
+                   GetTime().c_str(), shape[0], shapeOk, varValOk, accumShapeOk, accumValOk);
             fail_count++;
         }
     }

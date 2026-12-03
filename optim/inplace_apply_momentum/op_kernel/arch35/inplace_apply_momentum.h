@@ -170,7 +170,9 @@ __aicore__ inline void InplaceApplyMomentum<T, SCH_MODE>::Init(GM_ADDR var, GM_A
         lrGm.SetGlobalBuffer((__gm__ T*)lr, 1);
         auto scalarTensor = scalarBuf_.Get<T>();
         AscendC::DataCopyPad(scalarTensor, lrGm, scalarCopy, scalarPad);
-        AscendC::PipeBarrier<PIPE_MTE2>();
+        event_t eventMte2S = static_cast<event_t>(pipe.FetchEventID(AscendC::HardEvent::MTE2_S));
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(eventMte2S);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(eventMte2S);
         if constexpr (std::is_same_v<T, float>) {
             lrValue_ = scalarTensor.GetValue(0);
         } else if constexpr (std::is_same_v<T, half>) {
@@ -191,13 +193,18 @@ __aicore__ inline void InplaceApplyMomentum<T, SCH_MODE>::Init(GM_ADDR var, GM_A
             };
             lrValue_ = bf16ToF32(scalarTensor.GetValue(0));
         }
+        event_t eventStoMte2 = static_cast<event_t>(pipe.FetchEventID(AscendC::HardEvent::S_MTE2));
+        AscendC::SetFlag<AscendC::HardEvent::S_MTE2>(eventStoMte2);
+        AscendC::WaitFlag<AscendC::HardEvent::S_MTE2>(eventStoMte2);
     }
     {
         GlobalTensor<T> momGm;
         momGm.SetGlobalBuffer((__gm__ T*)momentum, 1);
         auto scalarTensor = scalarBuf_.Get<T>();
         AscendC::DataCopyPad(scalarTensor, momGm, scalarCopy, scalarPad);
-        AscendC::PipeBarrier<PIPE_MTE2>();
+        event_t eventMte2S = static_cast<event_t>(pipe.FetchEventID(AscendC::HardEvent::MTE2_S));
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(eventMte2S);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(eventMte2S);
         if constexpr (std::is_same_v<T, float>) {
             momentumValue_ = scalarTensor.GetValue(0);
         } else if constexpr (std::is_same_v<T, half>) {
