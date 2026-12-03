@@ -663,6 +663,50 @@ TEST_F(FixpipeFusionTest, EnableUncacheCopied)
     ASSERT_EQ(Target()->GetAttr("enable_uncache", value), GRAPH_SUCCESS);
     EXPECT_EQ(value, 1);
 }
+TEST_F(FixpipeFusionTest, WeightOnlyFixedShiftValueCopiedAndClamped)
+{
+    // In-range values are forwarded; the A16W16 default 42 and other out-of-range values use the A16W8 default 13.
+    for (const auto item : std::array<int64_t, 6>{5, 10, 14, 4, 15, 42}) {
+        SCOPED_TRACE(item);
+        Case c;
+        c.aType = DT_FLOAT16;
+        Build(c);
+        int64_t value = item;
+        ASSERT_EQ(nodes.at("m").SetAttr("fixed_shift_value", value), GRAPH_SUCCESS);
+        ASSERT_EQ(Run(), GRAPH_SUCCESS);
+        AscendString type;
+        ASSERT_EQ(Target()->GetType(type), GRAPH_SUCCESS);
+        EXPECT_EQ(type, "WeightQuantBatchMatmulV2");
+        int64_t actual = 0;
+        ASSERT_EQ(Target()->GetAttr("fixed_shift_value", actual), GRAPH_SUCCESS);
+        EXPECT_EQ(actual, (item >= 5 && item <= 14) ? item : 13);
+    }
+}
+TEST_F(FixpipeFusionTest, FixedShiftValueNotForwardedWhenAbsentOrNotWeightOnly)
+{
+    // Absent on the MatMul: the pass leaves the registered default (0) untouched for either target type.
+    for (const auto dtype : {DT_INT8, DT_FLOAT16}) {
+        Case c;
+        c.aType = dtype;
+        Build(c);
+        ASSERT_EQ(Run(), GRAPH_SUCCESS);
+        int64_t actual = 0;
+        if (Target()->GetAttr("fixed_shift_value", actual) == GRAPH_SUCCESS) {
+            EXPECT_EQ(actual, 0);
+        }
+    }
+    // QuantBatchMatmulV3 (INT8xINT8) does not register the attr, so it is never forwarded to it.
+    Case c;
+    Build(c);
+    int64_t value = 10;
+    ASSERT_EQ(nodes.at("m").SetAttr("fixed_shift_value", value), GRAPH_SUCCESS);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    AscendString type;
+    ASSERT_EQ(Target()->GetType(type), GRAPH_SUCCESS);
+    EXPECT_EQ(type, "QuantBatchMatmulV3");
+    int64_t actual = 0;
+    EXPECT_NE(Target()->GetAttr("fixed_shift_value", actual), GRAPH_SUCCESS);
+}
 TEST_F(FixpipeFusionTest, FusionAttributeCompatibility)
 {
     for (const auto* key : {"_user_stream_label", "_super_kernel_scope", "_super_kernel_options", "_op_aicore_num",

@@ -55,6 +55,10 @@ constexpr uint64_t OFFSET_MASK = 0x00001fe000000000ULL;
 constexpr uint64_t OFFSET_SIGN = 0x0000200000000000ULL;
 constexpr uint64_t SIGN_FLAG = 0x0000400000000000ULL;
 constexpr uint32_t OFFSET_SHIFT = 37;
+// A16W8 (weight-only) fixed shift value. Kernel length is 29 (A16W16 uses 58); the default 13 mirrors the tiling.
+constexpr int64_t FIXED_SHIFT_VALUE_MIN_A16W8 = 5;
+constexpr int64_t FIXED_SHIFT_VALUE_MAX_A16W8 = 14;
+constexpr int64_t FIXED_SHIFT_VALUE_DEFAULT_A16W8 = 13;
 
 // Matched nodes and prepared descriptors belong to one candidate. Failed matches and subsequent graphs cannot reuse it.
 struct FusionMatch {
@@ -490,6 +494,19 @@ Status SetFusedMatmulAttributes(const FusionMatch& match, GNode& target)
     if (match.matmul.GetAttr("enable_uncache", enableUncache) == GRAPH_SUCCESS &&
         target.SetAttr("enable_uncache", enableUncache) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
+    }
+    // Only WeightQuantBatchMatmulV2 (A16W8) registers fixed_shift_value as a private attr; its tiling reads
+    // it from the tiling context. Out-of-range values (e.g. the A16W16 default 42) fall back to the A16W8 default.
+    if (match.isWeightOnly) {
+        int64_t fixedShiftValue = 0;
+        if (match.matmul.GetAttr("fixed_shift_value", fixedShiftValue) == GRAPH_SUCCESS) {
+            if (fixedShiftValue > FIXED_SHIFT_VALUE_MAX_A16W8 || fixedShiftValue < FIXED_SHIFT_VALUE_MIN_A16W8) {
+                fixedShiftValue = FIXED_SHIFT_VALUE_DEFAULT_A16W8;
+            }
+            if (target.SetAttr("fixed_shift_value", fixedShiftValue) != GRAPH_SUCCESS) {
+                return GRAPH_FAILED;
+            }
+        }
     }
     return GRAPH_SUCCESS;
 }
