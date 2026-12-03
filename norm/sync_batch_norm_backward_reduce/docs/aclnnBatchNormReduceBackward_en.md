@@ -50,6 +50,8 @@
   sumDyXmu = sum(l, y_i, x_i, μ_B) = \displaystyle \sum^m_{i=0} \frac{\partial l}{\partial y_i} \cdot (x_i-μ_B)
   $$
 
+  Here, `γ` is the input parameter `weight`; `1/√(σ²_B+eps)` is provided by the input parameter `invstd`, and `weight` does not participate in the calculation of `gradWeight` or `gradBias`.
+
 ## Function Prototype
 
 Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md). First, call the "aclnnBatchNormReduceBackwardGetWorkspaceSize" API to obtain the input parameters and calculate the required workspace size based on the process. Then, call the "aclnnBatchNormReduceBackward" API to perform the computation.
@@ -149,7 +151,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
     <tr>
       <td>weight (aclTensor*)</td>
       <td>Input</td>
-      <td>Indicates the weight tensor, corresponding to `γ` in the formula.</td>
+      <td>Indicates the weight tensor, corresponding to `γ` in the formula; it does not participate in the calculation of `gradWeight` or `gradBias`, and `1/√(σ²+eps)` is provided by the input parameter `invstd`.</td>
       <td><ul><li>The shape length is equal to the channel axis length in the input parameter `input`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
@@ -190,7 +192,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
       <td>sumDy (aclTensor*)</td>
       <td>Output</td>
       <td>Indicates the accumulated sum of the forward output gradient `gradOut`, which is `sumDy` in the corresponding formula.</td>
-      <td><ul><li>Optional output. If `inputG` is True, then output. The size of the shape must be equal to the channel axis length of `input`.</li><li>The data format must remain consistent with that of `gradOut`.</li></ul></td>
+      <td><ul><li>Optional output. If `inputG` is True, then output. The size of the shape must be equal to the channel axis length of `input`.</li><li>The data format must be a non-private format such as ND; private formats (such as FRACTAL_NZ) are not supported.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -200,7 +202,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
       <td>sumDyXmu (aclTensor*)</td>
       <td>Output</td>
       <td>Indicates output of the sum of products of the forward output gradient `gradOut` and the centered input data `(x-μ<sub>B</sub>)`, corresponding to `sumDyXmu` in the formula.</td>
-      <td><ul><li>Optional output; output if `inputG` is True. The shape size needs to be equal to the channel axis length of `input`.</li><li>The data format remains consistent with that of `gradOut`.</li></ul></td>
+      <td><ul><li>Optional output; output if `inputG` is True. The shape size needs to be equal to the channel axis length of `input`.</li><li>The data format must be a non-private format such as ND; private formats (such as FRACTAL_NZ) are not supported.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -210,7 +212,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
       <td>gradWeight (aclTensor*)</td>
       <td>Output</td>
       <td>Indicates the gradient of the scale parameter, corresponding to `gradWeight` in the formula.</td>
-      <td><ul><li>Optional output, output if `weightG` is True. The shape size needs to be equal to the channel axis length of `input`.</li><li>The data format remains consistent with that of `gradOut`.</li></ul></td>
+      <td><ul><li>Optional output, output if `weightG` is True. The shape size needs to be equal to the channel axis length of `input`.</li><li>The data format must be a non-private format such as ND; private formats (such as FRACTAL_NZ) are not supported.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -220,7 +222,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
       <td>gradBias (aclTensor*)</td>
       <td>Output</td>
       <td>Indicates the gradient of the bias parameter, corresponding to `gradBias` in the formula.</td>
-      <td><ul><li>Optional output. If `biasG` is True, then output. The size of the shape needs to be equal to the channel axis length of `input`.</li><li>The data format remains consistent with `gradOut`.</li></ul></td>
+      <td><ul><li>Optional output. If `biasG` is True, then output. The size of the shape needs to be equal to the channel axis length of `input`.</li><li>The data format must be a non-private format such as ND; private formats (such as FRACTAL_NZ) are not supported.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -289,19 +291,19 @@ aclnnStatus aclnnBatchNormReduceBackward(
     <tr>
       <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="12">161002</td>
-      <td>The data types and data formats of gradOut, input, mean, invstd, weight, sumDy, sumDyXmu, gradWeight, and gradBias are not within the supported range.</td>
+      <td>The data types of gradOut, input, mean, invstd, weight, sumDy, sumDyXmu, gradWeight, and gradBias are not within the supported range, or their data formats are private formats.</td>
     </tr>
     <tr>
       <td>The data type of gradOut needs to be consistent with that of input.</td>
     </tr>
     <tr>
-      <td>When inputG is true, the data types and data formats of sumDy or sumDyXmu are not within the supported range.</td>
+      <td>When inputG is true, the data types of sumDy or sumDyXmu are not within the supported range, or their data formats are private formats.</td>
     </tr>
     <tr>
-      <td>When weightG is true, the data type and data format of gradWeight are not within the supported range.</td>
+      <td>When weightG is true, the data type of gradWeight is not within the supported range, or its data format is a private format.</td>
     </tr>
     <tr>
-      <td>When biasG is true, the data type and data format of gradBias are not within the supported range.</td>
+      <td>When biasG is true, the data type of gradBias is not within the supported range, or its data format is a private format.</td>
     </tr>
     <tr>
       <td>The data formats of gradOut and input are inconsistent.</td>
@@ -371,7 +373,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
 
 ## Constraints
 
-- When any input is an empty tensor, the output is an empty tensor.
+- When any input is an empty tensor, the output is filled with 0 according to the channel axis length of `input` (the sum over an empty set is 0); the channel axis of `input` cannot be 0.
 - Deterministic computation:
   - aclnnBatchNormReduceBackward defaults to a deterministic implementation.
 
