@@ -152,13 +152,13 @@ __aicore__ inline void AscendQuantPerTensorRegbase<T, U, RoundMode, OffsetZero>:
         mask = AscendC::Reg::CreateMask<float>();
         uint32_t count = dataCount;
 #if (__NPU_ARCH__ == 5162)
-        if constexpr (IsSameType<T, half>::value && IsSameType<U, int8_t>::value) {
-            constexpr uint16_t vlHalf = AscendC::VECTOR_REG_WIDTH / sizeof(half);
-            half ATTR_SCALE_H = static_cast<half>(tilingData_->scale);
-            half ATTR_OFFSET_H = static_cast<half>(tilingData_->offset);
-            uint16_t vfLoopNum = (dataCount + vlHalf - 1) / vlHalf;
-            for (uint16_t i = 0; i < vfLoopNum; i++) {
-                mask = AscendC::Reg::UpdateMask<half>(count);
+         if constexpr (IsSameType<T, half>::value && IsSameType<U, int8_t>::value) {
+             constexpr uint16_t vlHalf = AscendC::VECTOR_REG_WIDTH / sizeof(half);
+             half ATTR_SCALE_H = static_cast<half>(tilingData_->scale);
+             half ATTR_OFFSET_H = static_cast<half>(tilingData_->offset);
+             uint16_t vfLoopNum = (dataCount + vlHalf - 1) / vlHalf;
+             mask = AscendC::Reg::UpdateMask<half>(count);
+             for (uint16_t i = 0; i < vfLoopNum; i++) {
                 AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_NORM>(vregX,
                                                                                         xLocalAddr + i * vlHalf);
                 if constexpr (OffsetZero != TPL_OFFSET_ZERO) {

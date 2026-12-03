@@ -43,11 +43,17 @@ bool SoftmaxV2TilingAR::IsCapable()
     OP_CHECK_IF(a0_ != DIM_NUM_ONE || (enableBatchInvariant_ && reduceAxes_ != xShapeSize_ - DIM_NUM_ONE),
                 OP_LOGI(context_->GetNodeName(), "AR full load template is not capable. "), return false);
 
-    const int64_t rMaxValue = CONST_FOUR * vlFp32_ * vlFp32_;
-    OP_CHECK_IF(r_ > rMaxValue,
-                OP_LOGI(context_->GetNodeName(),
-                        "AR full load template is not capable. actual r is %ld, larger than %ld", r_, rMaxValue),
-                return false);
+    // 大VL平台（VL=256B，如950/960/350）：维持单轮二分累加的旧行为（r <= 4*VL*VL），不影响既有路径。
+    // 小VL平台（VL=32B，如5162）：单轮折叠能力(4*VL^2)远小于UB装载上限，放开r上限——kernel侧
+    // SecondNormCompute已支持多轮折叠，放不下UB的shape由DoOpTiling的ubFactor<=0检查兜底
+    // （GRAPH_PARAM_INVALID回退ar_recompute模板）
+    if (vlFp32_ >= CONST_SIXTEEN) {
+        const int64_t rMaxValue = CONST_FOUR * vlFp32_ * vlFp32_;
+        OP_CHECK_IF(r_ > rMaxValue,
+                    OP_LOGI(context_->GetNodeName(),
+                            "AR full load template is not capable. actual r is %ld, larger than %ld", r_, rMaxValue),
+                    return false);
+    }
     return true;
 }
 
@@ -55,23 +61,31 @@ ge::graphStatus SoftmaxV2TilingAR::DoOpTiling()
 {
     int64_t rAligned = CeilAlign(r_, (blockSize_ / xDtypeSize_));
 
+    // b16原生计算（小VL平台+fp16 in/out，须与kernel侧NATIVE_B16同源）：临时区按half布局，
+    // kernel按满寄存器打包VL_FP16个half/块计算——rLoopCount与折叠点按vlFp16_重算（循环次数减半）；
+    // 其余场景维持fp32布局与vlFp32_口径
+    const bool nativeB16 = IsNativeB16Compute();
+    const int64_t tmpDtypeSize = nativeB16 ? FLOAT16_BYTES : FLOAT32_BYTES;
+    const int64_t vlCompute = nativeB16 ? vlFp16_ : vlFp32_;
+
     int64_t binaryTmpPerRow = 0;
-    if (r_ > CONST_TWO * vlFp32_) {
-        int64_t ceilVLCount = CeilDiv(r_, vlFp32_);
+    if (r_ > CONST_TWO * vlCompute) {
+        int64_t ceilVLCount = CeilDiv(r_, vlCompute);
         int64_t foldPoint = FindNearestPower2(ceilVLCount);
-        int64_t outerLoopDstStride = CeilAlign(foldPoint, blockSize_ / FLOAT32_BYTES);
-        binaryTmpPerRow = outerLoopDstStride * FLOAT32_BYTES;
+        int64_t outerLoopDstStride = CeilAlign(foldPoint, blockSize_ / tmpDtypeSize);
+        binaryTmpPerRow = outerLoopDstStride * tmpDtypeSize;
     }
 
     int64_t ubFactor = (aicoreParams_.ubSize - UB_RESERVED_BYTE) /
-                       (rAligned * FLOAT32_BYTES + DOUBLE_BUFFER * rAligned * xDtypeSize_ +
+                       (rAligned * tmpDtypeSize + DOUBLE_BUFFER * rAligned * xDtypeSize_ +
                         DOUBLE_BUFFER * rAligned * yDtypeSize_ + binaryTmpPerRow);
     OP_CHECK_IF(
         (ubFactor <= 0),
         OP_LOGI(context_->GetNodeName(), "AR full load template is not capable. r is %ld, ubFactor %ld", r_, ubFactor),
         return ge::GRAPH_PARAM_INVALID);
 
-    int64_t rLoopCount = CeilDiv(rAligned, vlFp32_);
+    // rLoopCount：kernel按VL_CMP个元素/块处理（native为VL_FP16，其余为VL_FP32）
+    int64_t rLoopCount = CeilDiv(rAligned, vlCompute);
 
     // 按a1分核
     int64_t aBlockFactor = CeilDiv(a1_, static_cast<int64_t>(aicoreParams_.numBlocks));

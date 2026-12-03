@@ -289,6 +289,13 @@ public:
 
 protected:
     bool IsCapable() override;
+    // kernel侧是否按b16原生计算（小VL平台+fp16输入输出）：此时exp临时区/二分部分和按half布局，
+    // DoOpTiling据此缩减临时区字节数。派生类kernel若仍按fp32计算必须覆写返回false（如log_softmax_v2），
+    // 否则临时区会被缩小导致kernel越界
+    virtual bool IsNativeB16Compute() const
+    {
+        return vlFp32_ < CONST_SIXTEEN && xDtype_ == ge::DT_FLOAT16 && yDtype_ == ge::DT_FLOAT16;
+    }
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;
     ge::graphStatus PostTiling() override;
