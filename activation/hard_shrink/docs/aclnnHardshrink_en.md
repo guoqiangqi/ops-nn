@@ -7,6 +7,9 @@
 <!-- npu="950" id1 -->
 - <term>Ascend 950PR&950DT products</term>: Supported
 <!-- end id1 -->
+<!-- npu="960dt" id96 -->
+- <term>Ascend 960DT products</term>: Supported
+<!-- end id96 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3 products</term>: Supported
 <!-- end id2 -->
@@ -22,8 +25,6 @@
 <!-- npu="910" id6 -->
 - <term>Atlas training products</term>: Supported
 <!-- end id6 -->
-
-> Note: This operator supports Ascend 960DT (`ascend960dt`, DAV_9201) and shares the same arch35 implementation with Ascend 950/Ascend 350.
 
 ## Function
 

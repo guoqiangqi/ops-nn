@@ -5,6 +5,9 @@
 <!-- npu="950" id1 -->
 - <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
+<!-- npu="960dt" id96 -->
+- <term>Ascend 960DT系列产品</term>：支持
+<!-- end id96 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
@@ -20,8 +23,6 @@
 <!-- npu="910" id6 -->
 - <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
-
-> 说明：算子已适配 Ascend 960DT（`ascend960dt`，DAV_9201），与 Ascend 950/Ascend 350 共用同一套 arch35 实现。
 
 ## 功能说明
 

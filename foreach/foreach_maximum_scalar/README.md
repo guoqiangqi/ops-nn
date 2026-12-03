@@ -5,6 +5,7 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Ascend 960DT系列产品</term>   |     √    |
 |  <term>Atlas A3系列产品</term>   |     √    |
 |  <term>Atlas A2系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
@@ -12,8 +13,6 @@
 |  <term>Atlas训练系列产品</term>    |     ×    |
 |  <term>KirinX90处理器系列产品</term> | √ |
 |  <term>Kirin9030处理器系列产品</term> | √ |
-
-> 说明：算子已适配 Ascend 960DT（`ascend960dt`，DAV_9201），与 Ascend 950/Ascend 350 共用同一套 arch35 实现。
 
 ## 功能说明
 
