@@ -241,7 +241,9 @@ __aicore__ inline void CopyInScales(TBuf<TPosition::VECCALC>& scalesBuf, const G
     if constexpr (is_same<TScale, float>::value) {
         DataCopyCustom<float>(scales1Local, scalesGm, num);
     } else { // bfloat16
-        LocalTensor<bfloat16_t> scales1Bf16 = scalesBuf.Get<bfloat16_t>()[ubFactor];
+        // bf16 源暂存须置于 fp32 目标区之外（4B/元素），否则 DataCopy 写入 Cast 目标区中段，
+        // Cast 覆写源数据导致 scales fp32 值错乱（issue #10333）；缓冲区按 6B/元素 分配
+        LocalTensor<bfloat16_t> scales1Bf16 = scalesBuf.Get<bfloat16_t>()[2 * ubFactor];
         DataCopyCustom<bfloat16_t>(scales1Bf16, scalesGm, num);
         event_t eventMte2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventMte2V);
@@ -269,7 +271,8 @@ __aicore__ inline void CopyInZeroPoints(TBuf<TPosition::VECCALC>& zeroPointsBuf,
         Cast(zeroPointsFp32, zeroPointsInt32, RoundMode::CAST_NONE, num);
         PipeBarrier<PIPE_V>();
     } else {
-        LocalTensor<bfloat16_t> zeroPointsBf16 = zeroPointsBuf.Get<bfloat16_t>()[ubFactor];
+        // 同 CopyInScales：bf16 源暂存置于 int32/fp32 目标区之外（issue #10333）
+        LocalTensor<bfloat16_t> zeroPointsBf16 = zeroPointsBuf.Get<bfloat16_t>()[2 * ubFactor];
         DataCopyCustom<bfloat16_t>(zeroPointsBf16, zeroPointsGm, num);
         event_t eventMte2V2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventMte2V2);
