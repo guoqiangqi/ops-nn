@@ -105,7 +105,7 @@ aclnnStatus aclnnTurboQuant(
       <td>centroids (const aclTensor*)</td>
       <td>Input</td>
       <td>Lloyd-Max codebook centers, corresponding to centroids in the computation formula.</td>
-      <td><ul><li>Empty tensors are not supported.</li><li>Must be 1D, with exactly 16 FLOAT32 elements, arranged in ascending order.</li></ul></td>
+      <td><ul><li>Empty tensors are not supported.</li><li>Must be 1D, with exactly 16 finite FLOAT32 elements in strictly ascending order.</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>[16]</td>
