@@ -168,7 +168,7 @@ aclnnStatus aclnnTfScatterAdd(
       <td>varRef and updates have inconsistent dtypes.</td>
     </tr>
     <tr>
-      <td>varRef is empty and indices is not an empty tensor.</td>
+      <td>The first dimension of varRef is 0 and indices is not an empty tensor.</td>
     </tr>
     <tr>
       <td>The shape of updates does not meet the corresponding shape constraint.</td>
@@ -224,6 +224,7 @@ aclnnStatus aclnnTfScatterAdd(
 - One of the following constraints must be met:
   - updates.shape = indices.shape + varRef.shape[1:]
   - indices.shape[-1] <= varRef.shape.rank and updates.shape = indices.shape[:-1] + varRef.shape[indices.shape[-1]:]
+- Under either shape constraint, the API returns 161002 if the first dimension of varRef is 0 and indices is nonempty. If only a non-first dimension of varRef is 0 and all other parameter and shape constraints are met, the API returns successfully without applying updates.
 - Deterministic computation:
 
   <!-- npu="950" id7 -->

@@ -116,6 +116,20 @@ static bool CheckDtypeValid(aclTensor* varRef, const aclTensor* indices, const a
     return true;
 }
 
+static bool CheckEmptyFirstDim(const aclTensor* varRef, const aclTensor* indices)
+{
+    const auto& varRefShape = varRef->GetViewShape();
+    // 仅拦截首维为空的情况；非首维为空时，满足shape约束的输入仍直接返回。
+    if (varRefShape.GetDimNum() > 0 && varRefShape.GetDim(0) == 0 && !indices->IsEmpty()) {
+        std::string shapes = std::string(op::ToString(varRefShape).GetString()) + ", " +
+                             op::ToString(indices->GetViewShape()).GetString();
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(kOpName, "varRef, indices", shapes.c_str(),
+                                               "when varRef.shape[0] is 0, indices must be empty");
+        return false;
+    }
+    return true;
+}
+
 static bool CheckShapeForScatterAdd(aclTensor* varRef, const aclTensor* indices, const aclTensor* updates)
 {
     OP_CHECK_MIN_DIM(varRef, MIN_INPUT_DIM_NUM, return false);
@@ -130,14 +144,6 @@ static bool CheckShapeForScatterAdd(aclTensor* varRef, const aclTensor* indices,
     size_t varRefDimNum = varRefShape.GetDimNum();
     size_t indicesDimNum = indicesShape.GetDimNum();
     size_t updatesDimNum = updatesShape.GetDimNum();
-    // 校验varRef的第一维为0, 且indices不为空的情况, 其他空tensor情况直接返回，与竞品保持一致
-    if (varRefShape.GetDim(0) == 0 && !indices->IsEmpty()) {
-        std::string shapes = std::string(op::ToString(varRefShape).GetString()) + ", " +
-                             op::ToString(indicesShape).GetString();
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(kOpName, "varRef, indices", shapes.c_str(),
-                                               "when varRef.shape[0] is 0, indices must be empty");
-        return false;
-    }
     // updates.shape = indices.shape + var.shape[1:]
     if (updatesDimNum != indicesDimNum + varRefDimNum - 1) {
         std::string dims = std::to_string(updatesDimNum) + ", " + std::to_string(indicesDimNum) + ", " +
@@ -225,7 +231,10 @@ static aclnnStatus CheckParams(aclTensor* varRef, const aclTensor* indices, cons
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     CHECK_RET(CheckDtypeValid(varRef, indices, updates), ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查updates的shape是否为目标形状
+    // 3. 首维为空的校验不能被另一种合法的shape约束绕过
+    CHECK_RET(CheckEmptyFirstDim(varRef, indices), ACLNN_ERR_PARAM_INVALID);
+
+    // 4. 检查updates的shape是否为目标形状
     CHECK_RET(CheckShapeForScatterAdd(varRef, indices, updates) || CheckShapeForScatterNdAdd(varRef, indices, updates),
               ACLNN_ERR_PARAM_INVALID);
 

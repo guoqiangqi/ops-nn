@@ -166,7 +166,7 @@ aclnnStatus aclnnTfScatterAdd(
       <td>varRef、updates的dtype不一致。</td>
     </tr>
     <tr>
-      <td>varRef为空且indices不为空tensor。</td>
+      <td>varRef的第一维为0且indices不为空tensor。</td>
     </tr>
     <tr>
       <td>updates的shape不满足对应shape约束。</td>
@@ -222,6 +222,7 @@ aclnnStatus aclnnTfScatterAdd(
 - 需满足以下约束之一：
   - updates.shape = indices.shape + varRef.shape[1:]
   - indices.shape[-1] <= varRef.shape.rank且updates.shape = indices.shape[:-1] + varRef.shape[indices.shape[-1]:]
+- 两种shape约束下，varRef的第一维为0且indices非空时均返回161002。若varRef仅非首维为0，且满足其余参数与shape约束，则成功返回，不执行更新。
 - 确定性计算：
 
   <!-- npu="950" id7 -->

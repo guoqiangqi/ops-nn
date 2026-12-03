@@ -135,7 +135,7 @@ TEST_F(l2_tf_scatter_add_error_code_test, dtype_mismatch_reports_ez0021)
     ExpectErrorCode("EZ0021", {"updates, varRef", "FLOAT16", "FLOAT", "must have the same dtype"});
 }
 
-// 2. CheckShapeForScatterAdd: varRef.shape[0] == 0 but indices is not empty -> EZ0010
+// 2. CheckEmptyFirstDim: varRef.shape[0] == 0 but indices is not empty -> EZ0010
 TEST_F(l2_tf_scatter_add_error_code_test, empty_var_first_dim_reports_ez0010)
 {
     auto varRefDesc = TensorDesc({0, 3}, ACL_FLOAT, ACL_FORMAT_ND);
