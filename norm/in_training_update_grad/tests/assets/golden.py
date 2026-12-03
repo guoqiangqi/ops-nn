@@ -21,9 +21,8 @@ TTK TestSpec for in_training_update_grad (kernel / GEIR 通路, arch35/Ascend950
 本算子是大规约（D*H*W 可至数万），内核用 fp32+Kahan 补偿、精度已达 fp32 地板；
 fp32 朴素累加的 golden 在大/对消规约（如 D=80000）上自带 ~eps*kappa 的误差，
 比内核还差（实测差 4~5 倍），拿它当参照会把更准的内核误判成不达标——
-故 golden 的精度档必须严格高于内核。档位不由 golden 自己硬抬, 而是按 TTK 档位规则:
-三方档(cross_check)由 TTK Promote 抬(golden 零 cast), 泛化档跟内核的
-加宽行为(f16/bf16 抬 f32, f32 不再加宽)——见 _work_dtype。
+Golden 在普通泛化和三方模式下均以 fp64 运算。普通模式的参考输出舍入为公开的
+FLOAT32 输出类型，TTK Promote 已提供 fp64 输入时保留高精度输出。三方标杆仍按自身精度运算。
 
 Canonical IO order (in_training_update_grad_def.cpp):
     inputs : dy, x, variance, mean   (NDC1HWC0 6D: (N, D, C1, H, W, C0))
@@ -51,32 +50,19 @@ _EPS = 1e-6
 _REDUCE_AXES = (1, 3, 4)  # D, H, W
 
 
-def _work_dtype(*tensors):
-    """计算档位:只向上兜底 —— f16/bf16 抬 f32;任一输入是 f64(Promote 抬档)则全 f64。
-
-    golden 自己不做 Promote:三方档(cross_check)由 TTK 抬(入口 dtype 已整体高一档),
-    这里再 `.to(float64)` 是重复动作、还会掩盖 Promote 空转;两方泛化档 TTK 不提升,
-    按 TTK 档位规则须跟 NPU 的加宽行为——内核把 f16/bf16 抬到 f32
-    做中间量,f32 不再加宽。
-    """
-    if any(t.dtype == torch.float64 for t in tensors):
-        return torch.float64
-    return torch.float32
-
-
 def _compute(dy, x, variance, mean, **_):
-    """torch.Tensor 进 / 出（档位由 _work_dtype 定），返回 [res_gamma, res_beta]，顺序照 def.cpp。"""
-    work = _work_dtype(dy, x, variance, mean)
-    dy_t = dy.to(work)
-    x_t = x.to(work)
-    var_t = variance.to(work)
-    mean_t = mean.to(work)
+    """Use an independent float64 reference and preserve the comparison output dtype."""
+    tensors = (dy, x, variance, mean)
+    promoted = any(t.dtype == torch.float64 for t in tensors)
+    dy_t, x_t, var_t, mean_t = (t.to(torch.float64) for t in tensors)
 
     rstd = torch.rsqrt(var_t + _EPS)
     x_norm = (x_t - mean_t) * rstd
     res_gamma = (dy_t * x_norm).sum(dim=_REDUCE_AXES, keepdim=True)
     res_beta = dy_t.sum(dim=_REDUCE_AXES, keepdim=True)
-    return [res_gamma, res_beta]
+    if promoted:
+        return [res_gamma, res_beta]
+    return [res_gamma.to(torch.float32), res_beta.to(torch.float32)]
 
 
 def _tp_widen(t):
@@ -113,9 +99,8 @@ class _IntugCompose:
 def _inject_nonfinite(dy, x, variance, mean, testcase_name=""):
     """DFX-nonfinite 档的定点注入: 只对用例名含 `_nonfinite` 的用例生效。
 
-    为什么不能靠 CSV 的 input_data_ranges 写 inf/nan: TTK 的 RandomData 会把值域里的
-    inf/nan **钳到 dtype 极值**(ttk/utilities/data.py `_digitize_inf_nan`), 写了也造不出
-    非有限数据 —— 那一档会变成"名字叫 nonfinite、数据却全是普通数"的空跑。
+    CSV 值域生成的具体行为依赖 TTK 版本与采样配置。这个钩子为非有限值专项用例固定
+    注入位置，便于通过输入 dump 核实实际覆盖。
 
     只注入**数据面**输入(dy, x), 不注入权重/统计量(variance, mean):
     后者是逐通道广播量, 注入会让整通道输出非有限, 掩盖"非有限值沿计算链如何传播"这一档
@@ -140,7 +125,7 @@ def _inject_nonfinite(dy, x, variance, mean, testcase_name=""):
 
 
 class InTrainingUpdateGradSpec:
-    """kernel / GEIR 通路 spec：golden 收 numpy.ndarray、返 list[np.ndarray](档位见 _work_dtype)。"""
+    """Kernel / GEIR reference for NumPy arrays."""
 
     def golden(dy, x, variance, mean, **kwargs):
         outs = _compute(
@@ -150,8 +135,6 @@ class InTrainingUpdateGradSpec:
             torch.from_numpy(np.ascontiguousarray(mean)),
             **kwargs,
         )
-        # 出口跟随内核的窄回行为: 本算子两个输出恒为 fp32, 内核不窄回,
-        # 故直接给计算 dtype(Promote 档即 fp64)。
         return [o.numpy() for o in outs]
 
     def customize_inputs(dy, x, variance, mean, **kwargs):

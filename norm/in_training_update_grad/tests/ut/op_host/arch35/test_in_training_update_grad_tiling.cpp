@@ -167,6 +167,13 @@ TEST_F(INTrainingUpdateGradTiling, tilingkey_stream_200000)
     EXPECT_EQ(key, 200000U);
 }
 
+TEST_F(INTrainingUpdateGradTiling, tilingkey_stream_d1024_nonempty)
+{
+    uint64_t key = 0;
+    EXPECT_EQ(RunTiling6D(1, 1024, 1, 1, 32, 16, key), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 200000U);
+}
+
 // 归约轴出现 0（D=0）-> reduce empty
 TEST_F(INTrainingUpdateGradTiling, tilingkey_reduce_empty_50000)
 {

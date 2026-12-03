@@ -15,11 +15,12 @@
 
 #include <iostream>
 #include <fstream>
-#include <string.h>
+#include <cstring>
 #include <stdint.h>
 #include <vector>
 #include <string>
 #include <map>
+#include <utility>
 #include "assert.h"
 
 #include "graph.h"
@@ -54,42 +55,27 @@ string GetTime()
     return tmp;
 }
 
-uint32_t GetDataTypeSize(DataType dt)
+int32_t GenInputData(const vector<int64_t>& shape, Tensor& tensor, TensorDesc& desc, DataType dtype)
 {
-    if (dt == ge::DT_FLOAT) {
-        return 4;
-    } else if (dt == ge::DT_FLOAT16) {
-        return 2;
-    }
-    return 4;
-}
-
-int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, DataType data_type,
-                    int value)
-{
-    input_tensor_desc.SetRealDimCnt(shapes.size());
-    size_t size = 1;
-    for (uint32_t i = 0; i < shapes.size(); i++) {
-        size *= shapes[i];
-    }
-    uint32_t unitSize = GetDataTypeSize(data_type);
-    uint32_t data_len = size * unitSize;
-    // Byte-wise buffer; every element gets the full value pattern of its dtype width.
-    uint8_t* pData = new (std::nothrow) uint8_t[data_len == 0 ? 1 : data_len];
-    if (pData == nullptr) {
-        printf("%s - ERROR - [XIR]: Allocate host input buffer failed\n", GetTime().c_str());
+    if (dtype != DT_FLOAT16 && dtype != DT_FLOAT) {
         return FAILED;
     }
-    for (uint32_t i = 0; i < data_len; i += unitSize) {
-        for (uint32_t j = 0; j < unitSize; ++j) {
-            pData[i + j] = static_cast<uint8_t>(value);
-        }
+    desc.SetRealDimCnt(shape.size());
+    size_t elementCount = 1;
+    for (int64_t dim : shape) {
+        elementCount *= static_cast<size_t>(dim);
     }
-    // Hand the buffer to the Tensor with a deleter: ownership transfers and the memory is
-    // released by the Tensor itself, so the lifetime never depends on constructor copy semantics.
-    input_tensor.SetTensorDesc(input_tensor_desc);
-    if (input_tensor.SetData(pData, data_len, [](uint8_t* p) { delete[] p; }) != ge::GRAPH_SUCCESS) {
-        delete[] pData;
+    constexpr uint16_t halfTwo = 0x4000; // IEEE 754 FP16 encoding of 2.0.
+    constexpr float floatTwo = 2.0F;
+    const bool isHalf = dtype == DT_FLOAT16;
+    const size_t elementSize = isHalf ? sizeof(halfTwo) : sizeof(floatTwo);
+    const void* value = isHalf ? static_cast<const void*>(&halfTwo) : static_cast<const void*>(&floatTwo);
+    std::vector<uint8_t> data(elementCount * elementSize);
+    for (size_t offset = 0; offset < data.size(); offset += elementSize) {
+        std::memcpy(data.data() + offset, value, elementSize);
+    }
+    tensor.SetTensorDesc(desc);
+    if (tensor.SetData(std::move(data)) != ge::GRAPH_SUCCESS) {
         printf("%s - ERROR - [XIR]: Set tensor data failed\n", GetTime().c_str());
         return FAILED;
     }
@@ -112,7 +98,7 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
     ph##idx##_desc.SetOriginFormat(FORMAT_ND);                                                      \
     ph##idx##_desc.SetOriginShape(ge::Shape(ph##idx##_shape));                                      \
     Tensor tensor_ph##idx;                                                                          \
-    ret = GenOnesData(ph##idx##_shape, tensor_ph##idx, ph##idx##_desc, inDtype, 2);                 \
+    ret = GenInputData(ph##idx##_shape, tensor_ph##idx, ph##idx##_desc, inDtype);                   \
     if (ret != SUCCESS) {                                                                           \
         printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());              \
         return FAILED;                                                                              \
@@ -135,8 +121,8 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
     opOutputName##_desc.SetOriginShape(ge::Shape(outShape));                                     \
     op_node.update_output_desc_##opOutputName(opOutputName##_desc);
 
-int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vector<Operator>& inputs,
-                     std::vector<Operator>& outputs, Graph& graph)
+int CreateOppInGraph(Graph& graph, DataType inDtype, std::vector<ge::Tensor>& input, std::vector<Operator>& inputs,
+                     std::vector<Operator>& outputs)
 {
     Status ret = SUCCESS;
     auto op_node = op::INTrainingUpdateGrad("in_training_update_grad_op");
@@ -157,18 +143,11 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     return SUCCESS;
 }
 
-int main(int argc, char* argv[])
+int RunExample()
 {
     const char* graph_name = "tc_ge_irrun_test";
     Graph graph(graph_name);
     std::vector<ge::Tensor> input;
-
-    std::map<AscendString, AscendString> global_options = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
-    Status ret = ge::GEInitialize(global_options);
-    if (ret != SUCCESS) {
-        printf("%s - INFO - [XIR]: Initialize ge failed\n", GetTime().c_str());
-        return FAILED;
-    }
 
     std::vector<Operator> inputs{};
     std::vector<Operator> outputs{};
@@ -176,7 +155,7 @@ int main(int argc, char* argv[])
     // dy/x are float16 or float32 (kept equal); this sample uses float16.
     DataType inDtype = DT_FLOAT16;
 
-    ret = CreateOppInGraph(inDtype, input, inputs, outputs, graph);
+    auto ret = CreateOppInGraph(graph, inDtype, input, inputs, outputs);
     if (ret != SUCCESS) {
         printf("%s - ERROR - [XIR]: Create graph failed\n", GetTime().c_str());
         return FAILED;
@@ -186,37 +165,44 @@ int main(int argc, char* argv[])
         graph.SetInputs(inputs).SetOutputs(outputs);
     }
 
-    std::map<AscendString, AscendString> build_options = {};
-    ge::Session* session = new Session(build_options);
-    if (session == nullptr) {
-        printf("%s - ERROR - [XIR]: Create session failed\n", GetTime().c_str());
+    const std::map<AscendString, AscendString> build_options;
+    ge::Session session(build_options);
+    const std::map<AscendString, AscendString> graph_options;
+    constexpr uint32_t graph_id = 0;
+    if (session.AddGraph(graph_id, graph, graph_options) != SUCCESS) {
+        printf("%s - ERROR - [XIR]: Add graph failed\n", GetTime().c_str());
         return FAILED;
     }
-
-    std::map<AscendString, AscendString> graph_options = {};
-    uint32_t graph_id = 0;
-    ret = session->AddGraph(graph_id, graph, graph_options);
 
     std::string file_path = "./dump";
     aclgrphDumpGraph(graph, file_path.c_str(), file_path.length());
 
     std::vector<ge::Tensor> output;
-    ret = session->RunGraph(graph_id, input, output);
-    if (ret != SUCCESS) {
+    if (session.RunGraph(graph_id, input, output) != SUCCESS) {
         printf("%s - INFO - [XIR]: Run graph failed\n", GetTime().c_str());
-        delete session;
-        GEFinalize();
         return FAILED;
     }
     printf("%s - INFO - [XIR]: Session run graph success\n", GetTime().c_str());
+    return SUCCESS;
+}
 
-    ge::AscendString error_msg = ge::GEGetErrorMsgV2();
-    std::cout << "Error message: " << std::string(error_msg.GetString()) << std::endl;
-    delete session;
-    ret = ge::GEFinalize();
-    if (ret != SUCCESS) {
+int main(int argc, char* argv[])
+{
+    const std::string deviceId = argc == 2 ? argv[1] : "0";
+    if (argc > 2 || deviceId.empty() || deviceId.find_first_not_of("0123456789") != std::string::npos) {
+        fprintf(stderr, "Usage: %s [device_id]\n", argv[0]);
+        return FAILED;
+    }
+    const std::map<AscendString, AscendString> options = {
+        {"ge.exec.deviceId", deviceId.c_str()}, {"ge.graphRunMode", "1"}};
+    if (ge::GEInitialize(options) != SUCCESS) {
+        printf("%s - INFO - [XIR]: Initialize ge failed\n", GetTime().c_str());
+        return FAILED;
+    }
+    const int result = RunExample();
+    if (ge::GEFinalize() != SUCCESS) {
         printf("%s - INFO - [XIR]: Finalize failed\n", GetTime().c_str());
         return FAILED;
     }
-    return SUCCESS;
+    return result;
 }
