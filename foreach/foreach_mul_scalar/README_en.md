@@ -85,6 +85,8 @@ English | [简体中文](./README.md)
 ## Constraints
 
 - Non-contiguous tensor inputs and outputs are supported through the aclnn interface.
+- Through the aclnn interface, the input and output lists can both be empty TensorLists (length 0). If the other parameters are valid, the API succeeds without performing any computation.
+- <term>Ascend 950PR&950DT products</term>: In graph mode, the input list `x` must not be an empty TensorList.
 
 ## Invocation Description
 

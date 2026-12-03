@@ -89,7 +89,7 @@ aclnnStatus aclnnForeachMulScalarV2(
       <td>x (aclTensorList*)</td>
       <td>Input</td>
       <td>Corresponds to `x` in the formula, indicating the input tensor list of the multiplication.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter must be of the same data type.</li></ul></td>
+      <td><ul><li>Tensors with zero elements are supported.</li><li>An empty TensorList (length 0) is supported when `out` is also empty. If the other parameters are valid, the API returns ACLNN_SUCCESS with `workspaceSize` set to 0 and performs no computation.</li><li>All tensors in this parameter must be of the same data type.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16, INT32</td>
       <td>ND</td>
       <td>0-8</td>

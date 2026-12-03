@@ -87,7 +87,7 @@ aclnnStatus aclnnForeachMulScalar(
       <td>x（aclTensorList*）</td>
       <td>输入</td>
       <td>表示乘法运算的输入张量列表，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持元素个数为0的Tensor。</li><li>支持长度为0的空TensorList，此时`out`也须为空TensorList。其他参数合法时，接口返回ACLNN_SUCCESS，`workspaceSize`为0，不执行计算。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
