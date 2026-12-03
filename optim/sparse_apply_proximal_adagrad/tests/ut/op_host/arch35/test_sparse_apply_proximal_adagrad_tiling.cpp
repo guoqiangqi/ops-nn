@@ -354,6 +354,22 @@ TEST_F(TestSparseApplyProximalAdagradTiling, sparse_apply_proximal_adagrad_logic
     EXPECT_EQ(DoTilingCase(args, scalars, tensors).status, ge::GRAPH_FAILED);
 }
 
+TEST_F(TestSparseApplyProximalAdagradTiling, sparse_apply_proximal_adagrad_dense_storage_formats)
+{
+    const gert::StorageShape scalar{{}, {}};
+    const std::array<gert::StorageShape, 3> scalars = {scalar, scalar, scalar};
+    for (const auto format : {ge::FORMAT_ND, ge::FORMAT_NHWC}) {
+        SCOPED_TRACE(format);
+        const SparseApplyProximalAdagradTilingArgs args{
+            {3, 30, 30, 8}, {3, 30, 30, 8}, {3}, ge::DT_FLOAT, ge::DT_INT32, format};
+        const auto result = DoTilingCase(args, scalars);
+        EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
+        EXPECT_EQ(result.varFirstDim, 3);
+        EXPECT_EQ(result.totalIndices, 3);
+        EXPECT_EQ(result.rowSize, 7200);
+    }
+}
+
 TEST_F(TestSparseApplyProximalAdagradTiling, sparse_apply_proximal_adagrad_storage_formats)
 {
     const SparseApplyProximalAdagradTilingArgs args{{1}, {1}, {1}, ge::DT_FLOAT, ge::DT_INT32, ge::FORMAT_ND};
@@ -364,6 +380,7 @@ TEST_F(TestSparseApplyProximalAdagradTiling, sparse_apply_proximal_adagrad_stora
         EXPECT_EQ(DoTilingCase(args, scalars, {}, slot, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ).status,
                   ge::GRAPH_FAILED);
         EXPECT_EQ(DoTilingCase(args, scalars, {}, slot, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ).status, ge::GRAPH_FAILED);
+        EXPECT_EQ(DoTilingCase(args, scalars, {}, slot, ge::FORMAT_ND, ge::FORMAT_NCHW).status, ge::GRAPH_FAILED);
         EXPECT_EQ(DoTilingCase(args, scalars, {}, slot, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND).status,
                   ge::GRAPH_SUCCESS);
     }
