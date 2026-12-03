@@ -53,7 +53,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>result</td>
       <td>Input</td>
-      <td>Forward input data, which is self in the formula. It is used to determine whether values are within the linear range [min_val, max_val].</td>
+      <td>Forward input data, which is self in the formula. It is used to determine whether values are within the linear range [min_val, max_val]. The ND table entry is the registered GE graph format. Direct aclnnHardtanhBackward calls support ND, NHWC, NCHW, HWCN, NCDHW, and NDHWC for gradOutput, self, and out; the registered UT covers matching formats across all three tensors.</td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
     </tr>

@@ -94,12 +94,12 @@ aclnnStatus aclnnHardtanhBackward(
       <td>输入</td>
       <td>反向传播过程中上一步输出的梯度，公式中的grad_output。</td>
       <td><ul>
-        <li>不支持空Tensor。</li>
+        <li>支持空Tensor：gradOutput 或 self 任一为空时接口直接返回成功，out 为空。</li>
         <li>gradOutput、self和out的shape一致。</li>
         <li>gradOutput、self和out的数据类型一致。</li>
       </ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
-      <td>ND</td>
+      <td>ND、NHWC、NCHW、HWCN、NCDHW、NDHWC</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -108,12 +108,12 @@ aclnnStatus aclnnHardtanhBackward(
       <td>输入</td>
       <td>正向的输入数据，公式中的self。</td>
       <td><ul>
-        <li>不支持空Tensor。</li>
+        <li>支持空Tensor：gradOutput 或 self 任一为空时接口直接返回成功，out 为空。</li>
         <li>gradOutput、self和out的shape一致。</li>
         <li>gradOutput、self和out的数据类型一致。</li>
       </ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
-      <td>ND</td>
+      <td>ND、NHWC、NCHW、HWCN、NCDHW、NDHWC</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -142,12 +142,12 @@ aclnnStatus aclnnHardtanhBackward(
       <td>输出</td>
       <td>计算得到的梯度结果。</td>
       <td><ul>
-        <li>不支持空Tensor。</li>
+        <li>支持空Tensor：gradOutput 或 self 任一为空时接口直接返回成功，out 为空。</li>
         <li>gradOutput、self和out的shape一致。</li>
         <li>gradOutput、self和out的数据类型一致。</li>
       </ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
-      <td>ND</td>
+      <td>ND、NHWC、NCHW、HWCN、NCDHW、NDHWC</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
