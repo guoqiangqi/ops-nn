@@ -10,6 +10,7 @@
 
 #include <iostream>
 #include <vector>
+#include <algorithm>
 #include <cstring>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_broadcast_gradient_args.h"
@@ -161,6 +162,7 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
     // 5. 获取输出的实际shape（动态shape关键步骤），并将device侧结果拷贝至host侧
+    bool compareOk = true;  // 与期望值比对，避免“只打印不判定”
     int64_t* y1ViewDims = nullptr;
     uint64_t y1ViewDimsNum = 0;
     ret = aclGetViewShape(y1, &y1ViewDims, &y1ViewDimsNum);
@@ -176,6 +178,13 @@ int main()
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y1 result failed. ERROR: %d\n", ret); return ret);
         for (int64_t i = 0; i < y1Size; i++) {
             LOG_PRINT("y1[%ld] is: %d\n", i, y1ResultData[i]);
+        }
+        // x1={2,1,4,1,6} 与 x2={2,3,1,5,1} 的广播差集轴为 {1,3}
+        const std::vector<int32_t> y1Expected = {1, 3};
+        if (y1Size != static_cast<int64_t>(y1Expected.size()) ||
+            !std::equal(y1ResultData.begin(), y1ResultData.end(), y1Expected.begin())) {
+            LOG_PRINT("y1 mismatch, expected [1, 3]\n");
+            compareOk = false;
         }
     } else {
         LOG_PRINT("y1 is empty (no broadcast axis)\n");
@@ -197,6 +206,13 @@ int main()
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y2 result failed. ERROR: %d\n", ret); return ret);
         for (int64_t i = 0; i < y2Size; i++) {
             LOG_PRINT("y2[%ld] is: %d\n", i, y2ResultData[i]);
+        }
+        // x2={2,3,1,5,1} 与广播结果 {2,3,4,5,6} 的差集轴为 {2,4}
+        const std::vector<int32_t> y2Expected = {2, 4};
+        if (y2Size != static_cast<int64_t>(y2Expected.size()) ||
+            !std::equal(y2ResultData.begin(), y2ResultData.end(), y2Expected.begin())) {
+            LOG_PRINT("y2 mismatch, expected [2, 4]\n");
+            compareOk = false;
         }
     } else {
         LOG_PRINT("y2 is empty (no broadcast axis)\n");
@@ -220,5 +236,10 @@ int main()
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
+    if (!compareOk) {
+        LOG_PRINT("\n=== Test FAILED (result mismatch) ===\n");
+        return 1;
+    }
+    LOG_PRINT("\n=== Test PASSED ===\n");
     return 0;
 }
