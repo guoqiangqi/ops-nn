@@ -9,17 +9,11 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-"""ChamferDistance 多通路 golden(TestSpec 范式)。
+"""CPU reference for Kernel and GEIR testing of ChamferDistance.
 
-通路支持表(照抄 01_requirement.md §3.3):
-  | 通路   | 支持 | 依据                                                      |
-  |--------|------|-----------------------------------------------------------|
-  | kernel | ✅   | op_kernel/arch35/ 有实现                                   |
-  | geir   | ✅   | op_graph/ 有 REG_OP(ChamferDistance) + IMPL_OP_INFERSHAPE  |
-  | aclnn  | ❌   | canndev 老树只有 aclnn_chamfer_distance_backward.h(反向)    |
-  | e2e    | ❌   | torch_npu 二进制无 aclnnChamferDistance 符号                |
-
-输入布局 (2, B, N): xyz[0] 为全部 x 坐标、xyz[1] 为全部 y 坐标(见 01 §6.1)。
+See ../../README.md for the input and output contract and ../st/arch35/README.md
+for two-way and fused third-party comparison setup. The public GE signature is
+in ../../op_graph/chamfer_distance_proto.h.
 """
 
 import numpy as np
@@ -56,7 +50,7 @@ def _widen(t):
     "跨算子不落回"这一点; 但**不能写成"所有浮点一律 to(float32)"** ——
     三方活动下 TTK 开 Promote, golden 收到的是抬高一档的 dtype(fp16/bf16→fp32,
     fp32→fp64), 砍回 fp32 就撤销了 Promote, 双标杆塌成单标杆, 比值失去判别力
-    (ttk_golden_logic.md §三/§五 四格 + §八 第一条误区; 实测 fp32 档两腿逐位相同)。
+    与 TTK 在 cross_check 中按输出类型选择 Promote 的行为一致。
     这一条同时满足四格: 三方档收到 fp32/fp64 都不命中窄类型、原样不动(零 cast);
     两方档收到 fp16/bf16 则抬到 fp32、与 NPU 的加宽行为一致。
     """
@@ -91,12 +85,12 @@ def _compute(xyz1, xyz2, **kwargs):
         d(b, i, j) = (x1[b][i] - x2[b][j])^2 + (y1[b][i] - y2[b][j])^2
         dist1/idx1 = min/argmin over j;  dist2/idx2 = min/argmin over i
 
-    精度决策按 ttk_golden_logic.md §三的四格规则, 浮点输出与整型输出**各按各的规则**:
+    浮点输出与整型输出各按相应参考精度计算:
 
     - 浮点输出 dist1/dist2(判据含 cross_check): 零 cast —— 入参是 TTK Promote 抬上来的
       高精度真值, 动它就撤销了 Promote。窄类型(fp16/bf16)由 _widen 抬到 fp32, 与内核
       计算类型 U = fp32 一致。
-    - 整型输出 idx1/idx2(判据 binary_equal): §三 "整型没有三方一说", 它比的是
+    - 整型输出 idx1/idx2(判据 binary_equal): 它比的是
       NPU vs golden, 规则是**按 NPU 的加宽行为决定是否 cast, NPU 不宽 -> 也不宽**。
       本算子 U = fp32, fp32 输入时内核不加宽, 故下标必须在 **fp32** 上求 argmin。
       跟着 Promote 在 fp64 上求会选出不同的最近点: 坐标差的平方在 fp32 下会下溢成 0
@@ -104,7 +98,7 @@ def _compute(xyz1, xyz2, **kwargs):
       实测非规格化档 82/96、极值档 81/96 的下标不同, 正常值域对照档 0 不同。
       该现象**只在 fp32 声明档出现**(fp16/bf16 被 Promote 抬到 fp32 恰好等于 U)。
 
-    出口按 §八 取**下发**的 var.dtype(即入参 xyz1.dtype), 不按算子声明的 dtype。
+    出口取下发的 var.dtype(即入参 xyz1.dtype), 不按算子声明的 dtype。
     """
     dt = xyz1.dtype
     p1 = _widen(xyz1)
@@ -130,40 +124,22 @@ def _compute(xyz1, xyz2, **kwargs):
     ]
 
 
-class _Compose:
-    """竞品标杆(A100 上执行): 用点云库的融合最近邻算子。
-
-    形态必须与真实使用一致 —— 用 pytorch3d 的 `knn_points`(CUDA 融合 kNN, K=1),
-    而不是"广播 (B,N,N) 平方距离 + min"的分解表达式: 后者多 4 个 kernel 与一个
-    O(B*N*N) 中间张量, A100 实测慢 5.8x(B=8/N=4096: 4.91ms vs 0.85ms), 拿它当基准
-    会让 G/N 系统性虚高。两者结果实测一致(dist 最大差 5.8e-11, idx 零不一致)。
-
-    pytorch3d 缺失时回退到广播实现: 只用于本机无该库时的调试, 此时测得的 G/N 不可用于交付结论。
-    """
+class _Pytorch3dKnn:
+    """Optional fused-library comparator transported by TTK's Torch provider."""
 
     @staticmethod
     def _pairs(xyz):
         # (2, B, N) → (B, N, 2): xyz[0]=x 平面、xyz[1]=y 平面
         return torch.stack([xyz[0], xyz[1]], dim=-1).contiguous()
 
-    def _fallback(self, p1, p2):
-        chunk = 512
-        b, n, _ = p1.shape
-        dist = torch.empty((b, n), dtype=torch.float32, device=p1.device)
-        idx = torch.empty((b, n), dtype=torch.int32, device=p1.device)
-        for beg in range(0, n, chunk):
-            end = min(beg + chunk, n)
-            d = p1[:, beg:end].unsqueeze(2) - p2.unsqueeze(1)
-            vals, pos = torch.min((d * d).sum(-1), dim=2)
-            dist[:, beg:end] = vals
-            idx[:, beg:end] = pos.to(torch.int32)
-        return dist, idx
-
     def _knn(self, p1, p2):
         try:
             from pytorch3d.ops import knn_points
-        except ImportError:
-            return self._fallback(p1, p2)
+        except ImportError as exc:
+            raise RuntimeError(
+                "ChamferDistance fused comparison requires pytorch3d.ops.knn_points on the Torch endpoint; "
+                "use --compare close for the local two-way accuracy check."
+            ) from exc
         out = knn_points(p1, p2, K=1, return_sorted=False)
         return out.dists[..., 0], out.idx[..., 0].to(torch.int32)
 
@@ -203,7 +179,7 @@ class ChamferDistanceKernelSpec:
         # 出口 dtype 取**下发**的 var.dtype, 不取 kwargs["output_dtypes"](算子声明的 dtype)。
         # 三方活动下 TTK 开 Promote, 下发的是抬高一档的 dtype(fp16/bf16→fp32, fp32→fp64);
         # 按声明 dtype 砍回去就撤销了 Promote, 双标杆塌成单标杆 —— 实测 fp16 声明档两腿
-        # 逐位相同、判别力归零(ttk_golden_logic.md §八 第一条误区 + V1/V4)。
+        # 逐位相同、判别力归零。
         # 两方活动下不开 Promote, 下发即声明 dtype, 这条规则自然退化成"等于声明 dtype"。
         sent = inputs[0].dtype
         t = [_as_torch(a) for a in inputs]
@@ -219,11 +195,26 @@ class ChamferDistanceKernelSpec:
             for o in outs
         ]
 
-    third_party = {"torch": _Compose}
+    def customize_inputs(xyz1, xyz2, **kwargs):
+        """Create fixed inputs for the corresponding accuracy and synchronization tests."""
+        testcase_name = kwargs.get("testcase_name", "")
+        if testcase_name == "chamfer_distance_audit_sync_tail":
+            points = np.arange(xyz1.shape[-1], dtype=xyz1.dtype)
+            lhs, rhs = np.zeros_like(xyz1), np.ones_like(xyz2)
+            lhs[0] = points
+            rhs[0] = points[::-1]
+        elif testcase_name == "chamfer_distance_audit_nonfinite_fp32":
+            lhs, rhs = np.zeros_like(xyz1), np.zeros_like(xyz2)
+            lhs[0, 0] = (0.0, -np.inf, 1.0)
+            rhs[0, 0] = (0.0, np.inf, np.nan)
+        elif testcase_name == "chamfer_distance_audit_bf16_edges":
+            lhs, rhs = np.zeros_like(xyz1), np.zeros_like(xyz2)
+            subnormal = np.ldexp(1.0, -133)
+            lhs[0, 0] = (0.0, -0.0, subnormal, np.inf)
+            rhs[0, 0] = (0.0, subnormal, 1.0, np.inf)
+        else:
+            return xyz1, xyz2
+        return lhs, rhs
+
+    third_party = {"torch": _Pytorch3dKnn}
     tolerance = _TOL
-
-
-# 【不存在】aclnn 通路: canndev 老树 op_api 只有 aclnn_chamfer_distance_backward.h(反向),
-#   新树 ops/loss/ 下也只有 chamfer_distance_grad, 无前向目录(01 §3.3)。
-# 【不存在】e2e(torch) 通路: torch_npu 2.10.0 的 libtorch_npu.so 无 aclnnChamferDistance 符号。
-# 【不存在】tf / onnx / caffe 通路: canndev ops/built-in/framework/ 下无本算子 adapter。

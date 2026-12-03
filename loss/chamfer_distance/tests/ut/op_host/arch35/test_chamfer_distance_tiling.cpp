@@ -14,6 +14,7 @@
 #include <gtest/gtest.h>
 
 #include <iostream>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -227,6 +228,36 @@ TEST_F(ChamferDistanceTiling, test_tiling_empty_n)
     EXPECT_EQ(DoChamferDistanceTilingCase({2, 4, 0}, ge::DT_FLOAT, ge::DT_FLOAT, tilingKey, blockDim),
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(blockDim, 1U);
+}
+
+TEST_F(ChamferDistanceTiling, test_tiling_index_capacity_boundary)
+{
+    constexpr int64_t maxPoints = static_cast<int64_t>(std::numeric_limits<int32_t>::max()) + 1;
+    uint64_t tilingKey = 0;
+    uint32_t blockDim = 0;
+    EXPECT_EQ(DoChamferDistanceTilingCase({2, 1, maxPoints - 1}, DT_FLOAT, DT_FLOAT, tilingKey, blockDim),
+              GRAPH_SUCCESS);
+    EXPECT_EQ(DoChamferDistanceTilingCase({2, 1, maxPoints}, DT_FLOAT, DT_FLOAT, tilingKey, blockDim),
+              GRAPH_SUCCESS);
+    EXPECT_EQ(DoChamferDistanceTilingCase({2, 1, maxPoints + 1}, DT_FLOAT, DT_FLOAT, tilingKey, blockDim),
+              GRAPH_FAILED);
+    EXPECT_EQ(DoChamferDistanceTilingCase({2, 0, maxPoints + 1}, DT_FLOAT, DT_FLOAT, tilingKey, blockDim),
+              GRAPH_SUCCESS);
+}
+
+TEST_F(ChamferDistanceTiling, test_tiling_large_byte_size_boundary)
+{
+    uint64_t tilingKey = 0;
+    uint32_t blockDim = 0;
+    constexpr int64_t fourGiB = int64_t{1} << 32;
+    EXPECT_EQ(DoChamferDistanceTilingCase({2, fourGiB / 8, 1}, DT_FLOAT, DT_FLOAT, tilingKey, blockDim),
+              GRAPH_SUCCESS);
+    EXPECT_EQ(DoChamferDistanceTilingCase({2, fourGiB / 8 + 1, 1}, DT_FLOAT, DT_FLOAT, tilingKey, blockDim),
+              GRAPH_SUCCESS);
+    EXPECT_EQ(DoChamferDistanceTilingCase({2, fourGiB, 1}, DT_FLOAT, DT_FLOAT, tilingKey, blockDim),
+              GRAPH_SUCCESS);
+    EXPECT_EQ(DoChamferDistanceTilingCase({2, std::numeric_limits<int64_t>::max() / 8 + 1, 1},
+                                        DT_FLOAT, DT_FLOAT, tilingKey, blockDim), GRAPH_FAILED);
 }
 
 // ---- 负向用例: 非法输入必须被 tiling 拒收 ----

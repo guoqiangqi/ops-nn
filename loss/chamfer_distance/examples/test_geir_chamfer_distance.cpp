@@ -13,6 +13,7 @@
  * \brief GE graph construction sample for ChamferDistance (arch35 ND format).
  */
 #include <iostream>
+#include <cstdio>
 #include <string.h>
 #include <stdint.h>
 #include <vector>
@@ -69,7 +70,7 @@ int32_t GenData(vector<int64_t> shapes, Tensor& tensor, TensorDesc& desc, DataTy
 
 #define ADD_INPUT(idx, opInputName, inDtype, inShape)                                       \
     vector<int64_t> ph##idx##_shape = inShape;                                              \
-    auto ph##idx = op::Data("ph" + std::string(#idx)).set_attr_index(0);                    \
+    auto ph##idx = op::Data("ph" + std::string(#idx)).set_attr_index((idx) - 1);            \
     TensorDesc ph##idx##_desc = TensorDesc(ge::Shape(ph##idx##_shape), FORMAT_ND, inDtype); \
     ph##idx##_desc.SetPlacement(ge::kPlacementHost);                                        \
     ph##idx##_desc.SetOriginFormat(FORMAT_ND);                                              \
@@ -109,10 +110,15 @@ int CreateGraph(DataType dt, std::vector<ge::Tensor>& input, std::vector<Operato
 
 int main(int argc, char* argv[])
 {
+    const std::string deviceId = argc == 2 ? argv[1] : "0";
+    if (argc > 2 || deviceId.empty() || deviceId.find_first_not_of("0123456789") != std::string::npos) {
+        std::cerr << "Usage: " << argv[0] << " [device_id]" << std::endl;
+        return FAILED;
+    }
     Graph graph("tc_ge_irrun_test");
     std::vector<ge::Tensor> input;
     std::map<AscendString, AscendString> gopt = {
-        {"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}, {"ge.jit_compile", "0"}};
+        {"ge.exec.deviceId", deviceId.c_str()}, {"ge.graphRunMode", "1"}, {"ge.jit_compile", "0"}};
     if (ge::GEInitialize(gopt) != SUCCESS) {
         printf("%s - init failed\n", GetTime().c_str());
         return FAILED;
@@ -121,6 +127,7 @@ int main(int argc, char* argv[])
     DataType dt = DT_FLOAT;
     if (CreateGraph(dt, input, inputs, outputs, graph) != SUCCESS) {
         printf("create failed\n");
+        ge::GEFinalize();
         return FAILED;
     }
     graph.SetInputs(inputs).SetOutputs(outputs);
@@ -128,9 +135,15 @@ int main(int argc, char* argv[])
     ge::Session* session = new Session(bopt);
     uint32_t gid = 0;
     std::map<AscendString, AscendString> gropt = {};
-    session->AddGraph(gid, graph, gropt);
+    auto ret = session->AddGraph(gid, graph, gropt);
+    if (ret != SUCCESS) {
+        printf("%s - INFO - [XIR]: AddGraph failed\n", GetTime().c_str());
+        delete session;
+        ge::GEFinalize();
+        return FAILED;
+    }
     std::vector<ge::Tensor> output;
-    Status ret = session->RunGraph(gid, input, output);
+    ret = session->RunGraph(gid, input, output);
     if (ret != SUCCESS) {
         printf("%s - INFO - [XIR]: Run graph failed\n", GetTime().c_str());
         delete session;
