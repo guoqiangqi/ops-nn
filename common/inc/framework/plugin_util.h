@@ -57,6 +57,7 @@ inline std::string GetOpName(const T& op)
 
 /**
  * 判断是否应将TF算子映射到本仓Inplace实现（按SoC前缀白名单判定，查询失败视为否）
+ * 白名单覆盖 DAV_3510（Ascend950/Ascend350）与 DAV_9201/DAV_9202（Ascend960DT/Ascend960PR）
  */
 inline bool ShouldUseInplaceOpMapping()
 {
@@ -65,7 +66,7 @@ inline bool ShouldUseInplaceOpMapping()
         return false;
     }
     const std::string soc(socName);
-    const static std::set<std::string> inplaceSocPrefixes = {"Ascend950"};
+    const static std::set<std::string> inplaceSocPrefixes = {"Ascend950", "Ascend350", "Ascend960DT", "Ascend960PR"};
     return std::find_if(inplaceSocPrefixes.begin(), inplaceSocPrefixes.end(), [&soc](const auto& prefix) {
                return soc.compare(0, prefix.size(), prefix) == 0;
            }) != inplaceSocPrefixes.end();
