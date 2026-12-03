@@ -185,50 +185,145 @@ public:
         Conv2Band(taskEnd - 1, bandCtx[lastSlot], lastSlot);
     }
 
-    // mid halo 复用：串行 conv1→conv2，单块 CAP=2*midRows 环形缓冲。
-    // 稳态 band 仅重算新增 advance 行 mid；窗口滑到缓冲末尾或遇到边界 band 后整窗重算。
-    __aicore__ inline void RunReuse()
+    // ---- mid halo 复用：单 band 布局描述 ----
+    struct ReuseDesc {
+        BandCtx b;
+        int mStartBase, mTotal, storeStride, dstShift, mOffset, l1H;
+        bool usePads, interior;
+    };
+
+    __aicore__ inline bool IsInteriorBand(int task)
+    {
+        BandCtx tb;
+        MakeBand(task, tb);
+        return (tb.padT2 == 0) && (tb.padB2 == 0) && (tb.midReal == (int)tiling.midRows);
+    }
+
+    // 依据 groupStart/needFull 顺序推进，计算一个 band 的复用布局。
+    __aicore__ inline void ComputeReuseDesc(int task, ReuseDesc& d, int& groupStart, bool& needFull)
     {
         const int advance = (int)tiling.stride2 * (int)tiling.hb;
         const int capRows = (int)tiling.midRows * (int)tiling.midBufferCount;
+        MakeBand(task, d.b);
+        d.mStartBase = 0;
+        d.mTotal = 0;
+        d.storeStride = 0;
+        d.dstShift = 0;
+        d.mOffset = 0;
+        d.l1H = 0;
+        d.usePads = false;
+        d.interior = (d.b.padT2 == 0) && (d.b.padB2 == 0) && (d.b.midReal == (int)tiling.midRows);
+        if (!d.interior) {
+            // 边界 band：band 相对布局（pitch=midReal）并保留垂直 pad，随后强制整窗重算。
+            groupStart = d.b.aMid;
+            needFull = true;
+            d.usePads = true;
+            return;
+        }
+        const int delta = d.b.aMid - groupStart;
+        if (advance <= 0 || advance >= (int)tiling.midRows || needFull || delta < 0 ||
+            delta + (int)tiling.midRows > capRows) {
+            // 整窗重算：把 CAP 行缓冲的行 [0, midRows) 填满，后续按 advance 滑动。
+            groupStart = d.b.aMid;
+            needFull = false;
+            d.storeStride = capRows * d.b.wSub;
+            d.l1H = capRows;
+        } else {
+            // 增量：只算本 band 末尾 advance 行，写到窗口尾部（环形行 delta+midRows-advance）。
+            d.mStartBase = (d.b.midReal - advance) * d.b.wSub;
+            d.mTotal = advance * d.b.wSub;
+            d.storeStride = capRows * d.b.wSub;
+            d.dstShift = delta * d.b.wSub + d.mStartBase;
+            d.mOffset = delta * d.b.wSub;
+            d.l1H = capRows;
+        }
+    }
+
+    // 连续 interior band 的 2-back 软流水：conv1(b) 与 conv2(b-1) 并行，
+    // 因增量新行与 conv2(b-2) 窗口不相交、且奇偶事件保证 conv2(b-2) 已完成，故安全。
+    __aicore__ inline void RunReuseInterior(int lo, int hi, int& groupStart, bool& needFull)
+    {
+        ReuseDesc prev, cur;
+        ComputeReuseDesc(lo, prev, groupStart, needFull);
+        LoadFmap(lo, prev.b, 0);
+        Conv1Band(lo, prev.b, 0, 0, prev.mStartBase, prev.mTotal, prev.storeStride, prev.dstShift);
+        int prevTask = lo;
+        int prevSlot = 0;
+        int slot = 1;
+        for (int t = lo + 1; t < hi; ++t) {
+            ComputeReuseDesc(t, cur, groupStart, needFull);
+            LoadFmap(t, cur.b, 0);
+            Conv1Band(t, cur.b, slot, 0, cur.mStartBase, cur.mTotal, cur.storeStride, cur.dstShift);
+            Conv2Band(prevTask, prev.b, prevSlot, prev.mOffset, prev.l1H, prev.usePads);
+            prev = cur;
+            prevTask = t;
+            prevSlot = slot;
+            slot ^= 1;
+        }
+        Conv2Band(prevTask, prev.b, prevSlot, prev.mOffset, prev.l1H, prev.usePads);
+    }
+
+    // 单个边界 band（chunk 首/尾）：严格串行并 drain，避免布局切换（pitch 变化）竞争。
+    __aicore__ inline void RunReuseBoundaryStep(int task, int& groupStart, bool& needFull)
+    {
+        ReuseDesc d;
+        ComputeReuseDesc(task, d, groupStart, needFull);
+        LoadFmap(task, d.b, 0);
+        Conv1Band(task, d.b, 0, 0, d.mStartBase, d.mTotal, d.storeStride, d.dstShift);
+        Conv2Band(task, d.b, 0, d.mOffset, d.l1H, d.usePads);
+        // 等本 band conv2 的 MTE1 读完，再放行下个 band 的 conv1 覆写。
+        WaitFlag<HardEvent::MTE1_FIX>(OVL_MID_FREE_A);
+        SetFlag<HardEvent::MTE1_FIX>(OVL_MID_FREE_A);
+    }
+
+    // 保守串行路径（advance 非法或非双槽时）：原已验证实现。
+    __aicore__ inline void RunReuseSerial()
+    {
         int groupStart = 0;
         bool needFull = true;
         for (int task = taskBegin; task < taskEnd; ++task) {
-            BandCtx& b = bandCtx[0];
-            MakeBand(task, b);
-            const bool boundary = (b.padT2 != 0) || (b.padB2 != 0) || (b.midReal != (int)tiling.midRows);
-            const int delta = b.aMid - groupStart;
-            int mStartBase = 0;
-            int mTotal = 0;
-            int storeStride = 0;
-            int dstShift = 0;
-            int mOffset = 0;
-            int l1H = 0;
-            bool usePads = false;
-            if (boundary) {
-                // 边界 band 退回 band 相对布局（pitch=midReal）并保留垂直 pad，随后强制整窗重算刷新环形区。
-                groupStart = b.aMid;
-                needFull = true;
-                usePads = true;
-            } else if (advance <= 0 || advance >= (int)tiling.midRows || needFull || delta < 0 ||
-                       delta + (int)tiling.midRows > capRows) {
-                // 整窗重算：把 CAP 行缓冲的行 [0, midRows) 填满，后续按 advance 滑动。
-                groupStart = b.aMid;
-                needFull = false;
-                storeStride = capRows * b.wSub;
-                l1H = capRows;
-            } else {
-                // 增量：只算本 band 末尾 advance 行，写到窗口尾部（环形行 delta+midRows-advance）。
-                mStartBase = (b.midReal - advance) * b.wSub;
-                mTotal = advance * b.wSub;
-                storeStride = capRows * b.wSub;
-                dstShift = delta * b.wSub + mStartBase;
-                mOffset = delta * b.wSub;
-                l1H = capRows;
-            }
-            LoadFmap(task, b, 0);
-            Conv1Band(task, b, 0, 0, mStartBase, mTotal, storeStride, dstShift);
-            Conv2Band(task, b, 0, mOffset, l1H, usePads);
+            ReuseDesc d;
+            ComputeReuseDesc(task, d, groupStart, needFull);
+            LoadFmap(task, d.b, 0);
+            Conv1Band(task, d.b, 0, 0, d.mStartBase, d.mTotal, d.storeStride, d.dstShift);
+            Conv2Band(task, d.b, 0, d.mOffset, d.l1H, d.usePads);
+        }
+    }
+
+    // mid halo 复用入口：interior 段走 2-back 流水，边界段串行 drain。
+    __aicore__ inline void RunReuse()
+    {
+        const int advance = (int)tiling.stride2 * (int)tiling.hb;
+        // 流水前提：双槽、stride2==1（wSub==wo2）、advance 落在 (0, midRows)。
+        if (tiling.midBufferCount != 2 || tiling.stride2 != 1 || advance <= 0 ||
+            advance >= (int)tiling.midRows) {
+            RunReuseSerial();
+            return;
+        }
+        int lo = taskBegin;
+        while (lo < taskEnd && !IsInteriorBand(lo)) {
+            ++lo;
+        }
+        int hi = taskEnd;
+        while (hi > lo && !IsInteriorBand(hi - 1)) {
+            --hi;
+        }
+        int groupStart = 0;
+        bool needFull = true;
+        // 前缀边界：串行，退出时 FREE_A 已 re-arm、FREE_B 仍为 seed。
+        for (int t = taskBegin; t < lo; ++t) {
+            RunReuseBoundaryStep(t, groupStart, needFull);
+        }
+        if (lo < hi) {
+            RunReuseInterior(lo, hi, groupStart, needFull);
+            // 流水结束时每槽恰遗留 1 个许可（2 seed + L conv2 set = L conv1 wait + 2）。
+            WaitFlag<HardEvent::MTE1_FIX>(OVL_MID_FREE_A);
+            WaitFlag<HardEvent::MTE1_FIX>(OVL_MID_FREE_B);
+            SetFlag<HardEvent::MTE1_FIX>(OVL_MID_FREE_A);
+        }
+        // 后缀边界：串行。
+        for (int t = hi; t < taskEnd; ++t) {
+            RunReuseBoundaryStep(t, groupStart, needFull);
         }
     }
 
@@ -262,8 +357,11 @@ private:
         }
         // mid 双槽视图：tiling.midElems 已是单槽元素数，槽 1 基址 = midAddr + 单槽字节数。
         if constexpr (REUSE) {
-            // 复用模式把两槽合成一块 CAP=2*midRows 的环形缓冲，故视图覆盖 2*midElems。
-            midL1[0] = TensorAt<TPosition::A1, MidT>(tiling.midAddr, tiling.midElems * 2);
+            // 复用模式把两槽合成一块 CAP=2*midRows 的环形缓冲，覆盖 2*midElems；
+            // 奇偶 A/B 仅用于流水事件配对，两个 slot 视图都指向同一环形缓冲（别名）。
+            LocalTensor<MidT> ring = TensorAt<TPosition::A1, MidT>(tiling.midAddr, tiling.midElems * 2);
+            midL1[0] = ring;
+            midL1[1] = ring;
         } else {
             midL1[0] = TensorAt<TPosition::A1, MidT>(tiling.midAddr, tiling.midElems);
             midL1[1] = TensorAt<TPosition::A1, MidT>(tiling.midAddr + midStride, tiling.midElems);
