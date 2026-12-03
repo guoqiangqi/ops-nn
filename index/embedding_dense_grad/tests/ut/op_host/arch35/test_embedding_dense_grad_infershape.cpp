@@ -304,3 +304,28 @@ TEST_F(EmbeddingDenseGradTest, embedding_dense_grad_test_case_7)
     auto output0_desc = embedding_dense_grad_op.GetOutputDesc(0);
     EXPECT_EQ(output0_desc.GetShape().GetDims(), expected_output_shape);
 }
+
+TEST_F(EmbeddingDenseGradTest, embedding_dense_grad_scalar_grad_fails)
+{
+    ge::op::EmbeddingDenseGrad op;
+    ge::TensorDesc grad;
+    ge::Shape grad_shape(std::vector<int64_t>{});
+    grad.SetDataType(ge::DT_FLOAT);
+    grad.SetShape(grad_shape);
+    grad.SetOriginShape(grad_shape);
+    ge::TensorDesc indices;
+    ge::Shape indices_shape({20, 30});
+    indices.SetDataType(ge::DT_INT32);
+    indices.SetShape(indices_shape);
+    indices.SetOriginShape(indices_shape);
+
+    op.UpdateInputDesc("grad", grad);
+    op.UpdateInputDesc("indices", indices);
+    op.SetAttr("num_weights", 2);
+    op.SetAttr("padding_idx", -1);
+    op.SetAttr("scale_grad_by_freq", 1);
+
+    Runtime2TestParam param;
+    param.attrs = {"num_weights", "padding_idx", "scale_grad_by_freq"};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
