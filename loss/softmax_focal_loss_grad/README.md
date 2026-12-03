@@ -128,10 +128,23 @@
 
 ## 约束说明
 
-无。
+- 输入输出约束：
+  - pred、target、dout、weight的shape必须完全一致（不支持broadcast），不支持空Tensor（任一维长度为0），不支持标量（rank为0）。
+  - pred、dout、weight的数据类型须一致且为FLOAT16或FLOAT；target数据类型须为INT32；grad数据类型与pred一致。
+  - 输入支持动态shape（shape中-1表示运行时确定的维度）和动态rank（shape=[-2]表示运行时确定的秩）。
+  - 输入支持非连续Tensor，内部自动处理。
+
+- 属性约束：
+  - alpha：float标量，取值域为(-∞, +∞)，不支持NaN。缺省值0.25。
+  - gamma：float标量，取值域为(-∞, +∞)，不支持NaN。缺省值2.0。
+  - reduction：字符串，仅支持"none"/"mean"/"sum"（大小写不敏感）。缺省值"mean"。
+
+- 数值稳定性与值域：
+  - $(1-p)^{\gamma}$按$\exp(\gamma \log(1-p))$求值，中间不产生数值溢出。
+  - pred取值理论期望(0,1)开区间，但实现不校验值域；用户应确保pred在合理范围内以避免未定义行为。
 
 ## 调用说明
 
 | 调用方式 | 样例代码 | 说明 |
 | -------- | -------- | ---- |
-| 图模式调用 | [test_geir_softmax_focal_loss_grad.cpp](examples/test_geir_softmax_focal_loss_grad.cpp) | 通过[算子IR](./op_graph/softmax_focal_loss_grad_proto.h)构图方式调用SoftmaxFocalLossGrad算子。 |
+| GE图模式调用 | [test_geir_softmax_focal_loss_grad.cpp](examples/test_geir_softmax_focal_loss_grad.cpp) | 通过[算子IR](./op_graph/softmax_focal_loss_grad_proto.h)构图方式调用SoftmaxFocalLossGrad算子。 |
