@@ -27,6 +27,7 @@
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "base/err_mgr.h"
+#include "../../../op_host/layer_norm_v4_tiling.h"
 
 using namespace ut_util;
 using namespace std;
@@ -2069,6 +2070,36 @@ LayerNormV4RouteResult RunLayerNormV4Tiling(int64_t a, int64_t r, ge::DataType x
     return {status, context->GetTilingKey(), context->GetBlockDim()};
 }
 } // namespace
+
+TEST_F(LayerNormV4Tiling, two_pass_perf_binary_scratch)
+{
+    class PerfTiling : public optiling::LayerNormV4RegBaseTwoPassPerfTiling {
+    public:
+        using LayerNormV4RegBaseTwoPassPerfTiling::LayerNormV4RegBaseTwoPassPerfTiling;
+        using LayerNormV4RegBaseTwoPassPerfTiling::IsCapable;
+        using LayerNormV4RegBaseTwoPassPerfTiling::DoOpTiling;
+    };
+    PerfTiling tiling(nullptr);
+    auto& params = tiling.commonParams;
+    params = {};
+    params.coreNum = 56;
+    params.ubSizePlatForm = 253952;
+    params.isRegBase = true;
+    params.tensorDtype = params.paramDtype = ge::DT_FLOAT;
+    params.blockSize = 32;
+    params.vlFp32 = 64;
+    params.colSize = 256;
+    for (int64_t r : {128, 256}) {
+        params.rowSize = params.rowAlign = r;
+        ASSERT_TRUE(tiling.IsCapable());
+        ASSERT_EQ(tiling.DoOpTiling(), ge::GRAPH_SUCCESS);
+        const int64_t rows = tiling.td_.get_aUbFactor();
+        const int64_t scratch = tiling.td_.get_binaryTmpSize();
+        EXPECT_EQ(scratch, r == 128 ? 0 : (rows - 1) * 32 + 256);
+        EXPECT_LE((2 * r + 5 * rows * r + 4 * tiling.td_.get_aUbFactorAlignB32()) * sizeof(float) + scratch,
+                  params.ubSizePlatForm);
+    }
+}
 
 TEST_F(LayerNormV4Tiling, layer_norm_v4_transpose_fp32_small_r)
 {

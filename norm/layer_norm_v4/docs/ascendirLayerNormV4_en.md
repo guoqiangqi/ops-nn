@@ -87,6 +87,7 @@ REG_OP(LayerNormV4)
 
 - The data type of `y` must be the same as that of `x`; `mean` and `rstd` currently support only float32.
 - When both `gamma` and `beta` exist, both of them are at least 1 dimension, and their shapes and data types must be the same; their data type is the data type of `x` or float32. When only one of the two inputs exists, that input is at least 1 dimension, and its data type is the data type of `x` or float32.
+- When building a GE graph, `-1` in the shape of input `x` denotes an unknown dimension size, and `[-2]` denotes an unknown tensor rank. At execution time, the actual input shapes must satisfy the constraints above.
 
 ## Invocation Sample
 

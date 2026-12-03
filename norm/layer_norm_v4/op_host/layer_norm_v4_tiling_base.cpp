@@ -210,6 +210,7 @@ ge::graphStatus LayerNormV4TilingBase::GetShapeAttrsInfo()
 ge::graphStatus LayerNormV4TilingBase::GetWorkspaceSize()
 {
     size_t* workspaces = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = BASE_WSP_SIZE;
 
     return ge::GRAPH_SUCCESS;
