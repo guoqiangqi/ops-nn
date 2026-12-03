@@ -151,7 +151,7 @@ int RunGemmSymm(aclrtStream& stream, bool transposeA, bool transposeB)
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnGemmSymmGetWorkspaceSize(a, b, c, y, alpha, beta, transposeA, transposeB, "full", "up", "left", 0,
+    ret = aclnnGemmSymmGetWorkspaceSize(a, b, c, y, alpha, beta, transposeA, transposeB, "full", "full", "left", 0,
                                         &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGemmSymmGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     void* workspaceAddr = nullptr;
@@ -184,6 +184,95 @@ int RunGemmSymm(aclrtStream& stream, bool transposeA, bool transposeB)
     return allMatch ? ACL_SUCCESS : ACL_ERROR_FAILURE;
 }
 
+// C_out = alpha * (A_sym @ B) + beta * C, in-place on c (c and y are the same
+// tensor). A stores only the upper triangle; the lower triangle is poisoned
+// with 100.0 and must never be read. B is all ones, C is zeros, alpha = beta =
+// 1, so every output element is m.
+int RunGemmSymmInplace(aclrtStream& stream)
+{
+    int ret = ACL_SUCCESS;
+    const uint16_t fp16One = 0x3C00;
+    const uint16_t fp16Zero = 0x0000;
+    const uint16_t fp16Poison = 0x5640; // 100.0
+    const int64_t m = 64;
+    const int64_t n = 32;
+    std::vector<int64_t> aShape = {m, m};
+    std::vector<int64_t> bShape = {m, n};
+    std::vector<int64_t> cShape = {m, n};
+
+    void* aDeviceAddr = nullptr;
+    void* bDeviceAddr = nullptr;
+    void* cDeviceAddr = nullptr;
+    aclTensor* a = nullptr;
+    aclTensor* b = nullptr;
+    aclTensor* c = nullptr;
+    std::vector<uint16_t> aHostData(GetShapeSize(aShape), fp16Zero);
+    for (int64_t row = 0; row < m; ++row) {
+        for (int64_t col = 0; col < m; ++col) {
+            aHostData[row * m + col] = (row <= col) ? fp16One : fp16Poison;
+        }
+    }
+    std::vector<uint16_t> bHostData(GetShapeSize(bShape), fp16One);
+    std::vector<uint16_t> cHostData(GetShapeSize(cShape), fp16Zero);
+    ret = CreateAclTensor(aHostData, aShape, &aDeviceAddr, aclDataType::ACL_FLOAT16, &a);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> aTensorPtr(a, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> aDeviceAddrPtr(aDeviceAddr, aclrtFree);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(bHostData, bShape, &bDeviceAddr, aclDataType::ACL_FLOAT16, &b);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> bTensorPtr(b, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> bDeviceAddrPtr(bDeviceAddr, aclrtFree);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    // c is both the beta addend and the in-place output: pass the same tensor as c and y.
+    ret = CreateAclTensor(cHostData, cShape, &cDeviceAddr, aclDataType::ACL_FLOAT16, &c);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> cTensorPtr(c, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> cDeviceAddrPtr(cDeviceAddr, aclrtFree);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    float alphaValue = 1.0f;
+    float betaValue = 1.0f;
+    aclScalar* alpha = aclCreateScalar(&alphaValue, aclDataType::ACL_FLOAT);
+    aclScalar* beta = aclCreateScalar(&betaValue, aclDataType::ACL_FLOAT);
+    std::unique_ptr<aclScalar, aclnnStatus (*)(const aclScalar*)> alphaPtr(alpha, aclDestroyScalar);
+    std::unique_ptr<aclScalar, aclnnStatus (*)(const aclScalar*)> betaPtr(beta, aclDestroyScalar);
+    CHECK_RET(alpha != nullptr && beta != nullptr, LOG_PRINT("aclCreateScalar failed\n");
+              return ACL_ERROR_INTERNAL_ERROR);
+
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    ret = aclnnGemmSymmGetWorkspaceSize(a, b, c, c, alpha, beta, false, false, "inplace", "up", "left", 0,
+                                        &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGemmSymmGetWorkspaceSize(inplace) failed. ERROR: %d\n", ret);
+              return ret);
+    void* workspaceAddr = nullptr;
+    std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);
+    if (workspaceSize > 0) {
+        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+        workspaceAddrPtr.reset(workspaceAddr);
+    }
+    ret = aclnnGemmSymm(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGemmSymm(inplace) failed. ERROR: %d\n", ret); return ret);
+
+    ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+
+    auto size = GetShapeSize(cShape);
+    std::vector<uint16_t> resultData(size, 0);
+    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), cDeviceAddr,
+                      size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+    bool allMatch = true;
+    for (int64_t i = 0; i < size; i++) {
+        if (std::fabs(Fp16ToFloat(resultData[i]) - static_cast<float>(m)) > 1e-3f) {
+            LOG_PRINT("inplace result[%ld] is: %f, expected %f\n", i, Fp16ToFloat(resultData[i]),
+                      static_cast<float>(m));
+            allMatch = false;
+        }
+    }
+    LOG_PRINT("GemmSymm inplace (c==y) result check: %s\n", allMatch ? "PASS" : "FAIL");
+    return allMatch ? ACL_SUCCESS : ACL_ERROR_FAILURE;
+}
+
 int main()
 {
     int32_t deviceId = 0;
@@ -196,6 +285,9 @@ int main()
 
     ret = RunGemmSymm(stream, true, true);
     CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("RunGemmSymm transpose failed. ERROR: %d\n", ret); return ret);
+
+    ret = RunGemmSymmInplace(stream);
+    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("RunGemmSymmInplace failed. ERROR: %d\n", ret); return ret);
 
     Finalize(deviceId, stream);
     return 0;
