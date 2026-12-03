@@ -17,6 +17,7 @@
  *        平台信息对齐 Ascend950（Short_SoC_version=Ascend950, NpuArch=3510）。
  */
 
+#include <algorithm>
 #include <iostream>
 #include <vector>
 #include <cstring>
@@ -63,7 +64,7 @@ struct ScatterElementsV2SmallShapeTiling {
 static_assert(sizeof(ScatterElementsV2SmallShapeTiling) == 128);
 
 // Key 4001002 has its own byte ABI; do not decode it with the general tiling reader.
-struct BucketWire {
+struct alignas(8) BucketWire {
     uint32_t count;
     uint32_t varSize;
     uint32_t chunk;
@@ -73,7 +74,6 @@ struct BucketWire {
     uint32_t recordOffset;
     uint32_t auxOffset;
     uint32_t tempOffset;
-    uint32_t directTile;
 };
 static_assert(sizeof(BucketWire) == 40);
 
@@ -300,18 +300,13 @@ TEST_F(ScatterElementsV2WithSortedTiling, bucket_wire_and_memory_bounds)
 {
     // Straddle the one-workspace count threshold and the byte-key bucket limit.
     struct Case {
-        uint32_t platformUb, count, varSize, sorted, chunk, directTile;
+        uint32_t platformUb, count, varSize, sorted, chunk;
     };
     const Case cases[] = {
-        {245760, 8388608, 8388625, 0, 16384, 8192},
-        {245760, 8388609, 8388625, 1, 11264, 8192},
-        {245760, 25000003, 255 * 65536, 1, 11264, 8192},
-        {245760, 25000003, 255 * 65536 + 1, 0, 16384, 8192},
-        {200000, 4194341, 8388625, 0, 8192, 8192},
-        {200000, 25000003, 8388625, 1, 8192, 8192},
-        // Available UB is platform UB minus 32 KiB DCache and 640 B SIMT reserve.
-        {197248, 4194341, 8388625, 0, 8192, 8192},
-        {197247, 4194341, 8388625, 0, 8192, 4096},
+        {245760, 8388608, 8388625, 0, 16384},      {245760, 8388609, 8388625, 1, 11264},
+        {245760, 25000003, 255 * 65536, 1, 11264}, {245760, 25000003, 255 * 65536 + 1, 0, 16384},
+        {200000, 4194341, 8388625, 0, 8192},       {200000, 25000003, 8388625, 1, 8192},
+        {168544, 4194341, 8388625, 0, 8192}, // exactly enough for the bucket and directory
     };
     const auto checkPlan = [](const Case& c) {
         SCOPED_TRACE(testing::Message() << "UB=" << c.platformUb << " count=" << c.count << " var=" << c.varSize);
@@ -328,7 +323,6 @@ TEST_F(ScatterElementsV2WithSortedTiling, bucket_wire_and_memory_bounds)
         EXPECT_EQ(w.varSize, c.varSize);
         EXPECT_EQ(w.sorted, c.sorted);
         EXPECT_EQ(w.chunk, c.chunk);
-        EXPECT_EQ(w.directTile, c.directTile);
         EXPECT_EQ(w.ubBytes % 32, 0U);
         EXPECT_EQ(r.localMemorySize, uint64_t(w.ubBytes) + 640);
         EXPECT_LE(uint64_t(r.localMemorySize) + 32768, c.platformUb);
@@ -341,8 +335,8 @@ TEST_F(ScatterElementsV2WithSortedTiling, bucket_wire_and_memory_bounds)
         EXPECT_EQ(r.workspaceSize, (16U + 32U) << 20);
 
         // Concurrently live UB regions must fit, including ping-pong DMA and the consumer's count slot.
-        EXPECT_GE(w.ubBytes, 2ULL * w.directTile * (8 + 2));
-        EXPECT_GE(w.ubBytes, 65536ULL * 2 + (uint64_t(w.pitch) + 1) * 4);
+        const uint64_t consumeBytes = 65536ULL * 2 + (uint64_t(w.pitch) + 1) * 4;
+        EXPECT_GE(w.ubBytes, consumeBytes);
         const uint64_t recordBytes = 4ULL * w.chunk;
         EXPECT_EQ(w.recordOffset % 32, 0U);
         EXPECT_EQ(w.auxOffset % 32, 0U);
@@ -362,6 +356,8 @@ TEST_F(ScatterElementsV2WithSortedTiling, bucket_wire_and_memory_bounds)
             EXPECT_GE(w.recordOffset, recordBytes); // grouped records
             EXPECT_GE(w.recordOffset, 2U * 2048 * (8 + 2));
             EXPECT_GE(w.tempOffset, uint64_t(w.auxOffset) + recordBytes); // ranks
+            const uint64_t produceBytes = uint64_t(w.tempOffset) + 2 * 512 * 4;
+            EXPECT_EQ(w.ubBytes, (std::max(produceBytes, consumeBytes) + 31) / 32 * 32);
         }
         EXPECT_GE(w.auxOffset, uint64_t(w.recordOffset) + recordBytes);
         EXPECT_GE(w.ubBytes, uint64_t(w.tempOffset) + 2 * 512 * 4); // bucket boundaries
@@ -399,6 +395,7 @@ TEST_F(ScatterElementsV2WithSortedTiling, bucket_fallback_uses_ordinary_key_and_
     } cases[] = {
         {150000, 25000003, 8388625, DT_BF16, DT_INT64, 1001002},
         {150000, 4194341, 8388625, DT_BF16, DT_INT64, 1001002},
+        {168543, 4194341, 8388625, DT_BF16, DT_INT64, 1001002},
         {245760, 25000003, 512 * 65536 + 1, DT_BF16, DT_INT64, 1001002},
         {245760, 25000003, 8388625, DT_FLOAT16, DT_INT64, 1001002},
         {245760, 25000003, 8388625, DT_BF16, DT_INT32, 1000002},

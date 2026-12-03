@@ -876,7 +876,6 @@ bool ScatterElementsV2AscTiling::PlanBucketScatter()
     const int64_t budget = platformUbSize_ - DETERM_DCACHE_SIZE - SIMT_UB_RES_SIZE;
     const uint32_t buckets = (dataAxis_ + BUCKET - 1) / BUCKET;
     const bool sorted = buckets <= UINT8_MAX && allAxis_ > USER_BYTES / word;
-    const uint32_t directTile = budget >= 2 * DIRECT_TILE * INPUT_PAIR_BYTES ? DIRECT_TILE : DIRECT_TILE / 2;
     for (uint32_t chunk : {sorted ? SORT_CHUNK : ATOMIC_CHUNK, SMALL_CHUNK}) {
         const uint32_t pitch = USER_BYTES / word / (chunk + buckets) / rowAlign * rowAlign;
         const uint32_t inputBytes = 2 * MICRO * INPUT_PAIR_BYTES;
@@ -890,9 +889,8 @@ bool ScatterElementsV2AscTiling::PlanBucketScatter()
         // The input DMA slots, packed output and directory VF reuse storage across phases.
         const uint64_t produceBytes = tempOffset + std::max<uint64_t>(tmpBytes, 2 * MAX_BUCKETS * word);
         const uint32_t consumeBytes = BUCKET * sizeof(uint16_t) + (pitch + 1) * word;
-        const uint64_t bytes = Ops::Base::CeilAlign(
-            std::max<uint64_t>(produceBytes, std::max(consumeBytes, 2 * directTile * INPUT_PAIR_BYTES)),
-            static_cast<uint64_t>(align));
+        const uint64_t bytes = Ops::Base::CeilAlign(std::max<uint64_t>(produceBytes, consumeBytes),
+                                                    static_cast<uint64_t>(align));
         if (budget < 0 || bytes > static_cast<uint64_t>(budget)) {
             continue;
         }
@@ -905,7 +903,6 @@ bool ScatterElementsV2AscTiling::PlanBucketScatter()
         bucketPlan_.set_recordOffset(recordOffset);
         bucketPlan_.set_auxOffset(auxOffset);
         bucketPlan_.set_tempOffset(tempOffset);
-        bucketPlan_.set_directTile(directTile);
         return true;
     }
     return false;

@@ -71,7 +71,6 @@ class TestDirectScatterNone(unittest.TestCase):
         self.assertTrue(torch.equal(out.cpu(), expected))
 
     def test_large_sequential_with_exceptions(self):
-        # A locality hint must never substitute a predicted address for the actual index.
         n = (1 << 23) + 37
         idx = torch.arange(n, dtype=torch.int64)
         idx[137], idx[193] = 193, 137

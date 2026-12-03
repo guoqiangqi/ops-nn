@@ -62,19 +62,6 @@ __aicore__ inline void Fence()
     WaitFlag<e>(0);
 }
 
-__simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD1024) inline void ScatterFromUb(__gm__ uint16_t* dst,
-                                                                               __ubuf__ int64_t* idx,
-                                                                               __ubuf__ uint16_t* src, uint32_t n,
-                                                                               uint32_t varSize)
-{
-    for (uint32_t i = threadIdx.x; i < n; i += blockDim.x) {
-        const auto pos = static_cast<uint64_t>(idx[i]);
-        if (pos < varSize) {
-            asc_stcg(dst + static_cast<uint32_t>(pos), src[i]);
-        }
-    }
-}
-
 __simt_vf__ __aicore__ LAUNCH_BOUND(512) inline void ClearHist(__ubuf__ uint32_t* hist) { hist[threadIdx.x] = 0; }
 __simt_vf__ __aicore__ LAUNCH_BOUND(1024) inline void AssignRank(__ubuf__ int64_t* ix, __ubuf__ uint16_t* values,
                                                                  __ubuf__ uint32_t* hist, __ubuf__ uint32_t* records,
@@ -143,15 +130,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(1024) inline void PackBucketKeys(__ubuf__ in
     }
 }
 
-enum class InputMode { DIRECT, ASSIGN_RANK, PACK_KEYS };
-template <uint32_t Tile, InputMode Mode>
+enum class InputMode { ASSIGN_RANK, PACK_KEYS };
+template <InputMode Mode>
 __aicore__ inline void StreamInputs(LocalTensor<uint8_t> bytes, GlobalTensor<int64_t>& indices,
                                     GlobalTensor<uint16_t>& updates, uint32_t first, uint32_t size, uint32_t varSize,
-                                    __gm__ uint16_t* dst, __ubuf__ uint32_t* hist, __ubuf__ uint32_t* records,
-                                    __ubuf__ uint32_t* ranks, __ubuf__ uint8_t* keys = nullptr)
+                                    __ubuf__ uint32_t* hist, __ubuf__ uint32_t* records, __ubuf__ uint32_t* ranks,
+                                    __ubuf__ uint8_t* keys = nullptr)
 {
-    constexpr uint32_t slotBytes = Tile * (sizeof(int64_t) + sizeof(uint16_t));
-    const uint32_t tiles = (size + Tile - 1) / Tile;
+    constexpr uint32_t slotBytes = MICRO * (sizeof(int64_t) + sizeof(uint16_t));
+    const uint32_t tiles = (size + MICRO - 1) / MICRO;
     for (uint32_t t = 0; t <= tiles; ++t) {
         if (t < tiles) {
             const auto event = static_cast<event_t>(t % 2);
@@ -159,29 +146,27 @@ __aicore__ inline void StreamInputs(LocalTensor<uint8_t> bytes, GlobalTensor<int
                 WaitFlag<HardEvent::V_MTE2>(event);
             }
             const auto slot = (t % 2) * slotBytes;
-            const uint32_t len = AscendC::Std::min(Tile, size - t * Tile);
-            DataCopyPad(bytes[slot].ReinterpretCast<int64_t>(), indices[first + t * Tile],
+            const uint32_t len = AscendC::Std::min(MICRO, size - t * MICRO);
+            DataCopyPad(bytes[slot].ReinterpretCast<int64_t>(), indices[first + t * MICRO],
                         DataCopyExtParams{1, len * uint32_t(sizeof(int64_t)), 0, 0, 0},
                         DataCopyPadExtParams<int64_t>{});
-            DataCopyPad(bytes[slot + Tile * sizeof(int64_t)].ReinterpretCast<uint16_t>(), updates[first + t * Tile],
+            DataCopyPad(bytes[slot + MICRO * sizeof(int64_t)].ReinterpretCast<uint16_t>(), updates[first + t * MICRO],
                         DataCopyExtParams{1, len * uint32_t(sizeof(uint16_t)), 0, 0, 0},
                         DataCopyPadExtParams<uint16_t>{});
             SetFlag<HardEvent::MTE2_V>(event);
         }
         if (t != 0) {
-            const uint32_t prev = t - 1, off = prev * Tile, slot = (prev % 2) * slotBytes;
+            const uint32_t prev = t - 1, off = prev * MICRO, slot = (prev % 2) * slotBytes;
             const auto event = static_cast<event_t>(prev % 2);
-            const auto len = AscendC::Std::min(Tile, size - off);
+            const auto len = AscendC::Std::min(MICRO, size - off);
             WaitFlag<HardEvent::MTE2_V>(event);
             auto ix = reinterpret_cast<__ubuf__ int64_t*>(bytes[slot].GetPhyAddr());
-            auto values = reinterpret_cast<__ubuf__ uint16_t*>(bytes[slot + Tile * sizeof(int64_t)].GetPhyAddr());
+            auto values = reinterpret_cast<__ubuf__ uint16_t*>(bytes[slot + MICRO * sizeof(int64_t)].GetPhyAddr());
             if constexpr (Mode == InputMode::ASSIGN_RANK) {
                 asc_vf_call<AssignRank>(dim3(USED_THREAD1024), ix, values, hist, records + off, ranks + off, len,
                                         varSize);
-            } else if constexpr (Mode == InputMode::PACK_KEYS) {
-                asc_vf_call<PackBucketKeys>(dim3(USED_THREAD1024), ix, values, keys + off, records + off, len, varSize);
             } else {
-                asc_vf_call<ScatterFromUb>(dim3(USED_THREAD1024), dst, ix, values, len, varSize);
+                asc_vf_call<PackBucketKeys>(dim3(USED_THREAD1024), ix, values, keys + off, records + off, len, varSize);
             }
             SetFlag<HardEvent::V_MTE2>(event);
         }
@@ -206,8 +191,7 @@ __aicore__ inline void Produce(LocalTensor<uint8_t> bytes, GlobalTensor<int64_t>
     for (uint32_t g = GetBlockIdx(); g < chunks; g += GetBlockNum()) {
         const uint32_t n = AscendC::Std::min(Chunk, cnt - g * Chunk);
         asc_vf_call<ClearHist>(dim3(MAX_BUCKETS), hist);
-        StreamInputs<MICRO, InputMode::ASSIGN_RANK>(bytes, ig, ug, base + g * Chunk, n, plan.varSize, nullptr, hist,
-                                                    records, ranks);
+        StreamInputs<InputMode::ASSIGN_RANK>(bytes, ig, ug, base + g * Chunk, n, plan.varSize, hist, records, ranks);
         asc_vf_call<Prefix>(dim3(LANES), hist, start, directory, g, plan.pitch, buckets);
         asc_vf_call<Group>(dim3(1024), records, ranks, start, scratch, n);
         Fence<HardEvent::V_MTE3>();
@@ -264,9 +248,9 @@ __aicore__ inline void ProduceSorted(LocalTensor<uint8_t> bytes, GlobalTensor<in
     static constexpr AscendC::SortConfig config{AscendC::SortType::RADIX_SORT, false};
     for (uint32_t g = GetBlockIdx(); g < (cnt + Chunk - 1) / Chunk; g += GetBlockNum()) {
         const uint32_t n = AscendC::Std::min(Chunk, cnt - g * Chunk);
-        StreamInputs<MICRO, InputMode::PACK_KEYS>(bytes[plan.auxOffset], ig, ug, base + g * Chunk, n, plan.varSize,
-                                                  nullptr, nullptr, (__ubuf__ uint32_t*)records.GetPhyAddr(), nullptr,
-                                                  (__ubuf__ uint8_t*)keys.GetPhyAddr());
+        StreamInputs<InputMode::PACK_KEYS>(bytes[plan.auxOffset], ig, ug, base + g * Chunk, n, plan.varSize, nullptr,
+                                           (__ubuf__ uint32_t*)records.GetPhyAddr(), nullptr,
+                                           (__ubuf__ uint8_t*)keys.GetPhyAddr());
         PipeBarrier<PIPE_V>();
         AscendC::Sort<uint8_t, uint32_t, false, config>(sortedKeys, sortedRecords, keys, records, tmp, n);
         PipeBarrier<PIPE_V>();
@@ -310,19 +294,6 @@ __aicore__ inline void Consume(LocalTensor<uint8_t> bytes, GlobalTensor<uint16_t
             Fence<HardEvent::MTE3_MTE2>();
         }
     }
-}
-// Every core samples the same immutable positions: either every core enters SyncAll or none does.
-// This is only a locality hint. Direct still loads the actual index for every write.
-__aicore__ inline bool IsMostlySequential(GlobalTensor<int64_t>& indices, uint32_t count)
-{
-    constexpr uint32_t samples = 4;
-    for (uint32_t j = 0; j < samples; ++j) {
-        const uint32_t p = ((count - 2) / (samples - 1)) * j;
-        if (static_cast<uint64_t>(indices.GetValue(p + 1)) - static_cast<uint64_t>(indices.GetValue(p)) != 1) {
-            return false;
-        }
-    }
-    return true;
 }
 
 __simt_vf__ __aicore__ LAUNCH_BOUND(1024) inline void DirectWithoutWorkspace(__gm__ uint16_t* dst,
@@ -389,23 +360,6 @@ __aicore__ inline void Run(GM_ADDR output, GM_ADDR idx, GM_ADDR updates, GM_ADDR
     ug.SetGlobalBuffer(reinterpret_cast<__gm__ uint16_t*>(updates), count);
     ig.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
     ug.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
-    if (IsMostlySequential(ig, count)) {
-        constexpr uint32_t grain = 64;
-        const uint32_t grains = (count + grain - 1) / grain;
-        const uint32_t perCore = (grains + GetBlockNum() - 1) / GetBlockNum() * grain;
-        const uint32_t first = GetBlockIdx() * perCore;
-        if (first < count) {
-            const uint32_t n = AscendC::Std::min(perCore, count - first);
-            if (plan.directTile == DIRECT_TILE) {
-                StreamInputs<DIRECT_TILE, InputMode::DIRECT>(bytes, ig, ug, first, n, varSize, dst, nullptr, nullptr,
-                                                             nullptr);
-            } else {
-                StreamInputs<DIRECT_TILE / 2, InputMode::DIRECT>(bytes, ig, ug, first, n, varSize, dst, nullptr,
-                                                                 nullptr, nullptr);
-            }
-        }
-        return;
-    }
     if (plan.sorted) {
         if (plan.chunk == SORT_CHUNK) {
             RunBatches<SORT_CHUNK, true>(bytes, ig, ug, dst, user, plan);

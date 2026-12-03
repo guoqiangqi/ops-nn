@@ -64,7 +64,6 @@ TILING_DATA_FIELD_DEF(uint32_t, sorted);
 TILING_DATA_FIELD_DEF(uint32_t, recordOffset);
 TILING_DATA_FIELD_DEF(uint32_t, auxOffset);
 TILING_DATA_FIELD_DEF(uint32_t, tempOffset);
-TILING_DATA_FIELD_DEF(uint32_t, directTile);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_4001002, ScatterElementsV2BucketTilingData)
 
