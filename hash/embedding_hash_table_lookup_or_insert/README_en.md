@@ -123,7 +123,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- `bucket_size` must be greater than 0.
 
 ## Invocation Description
 
