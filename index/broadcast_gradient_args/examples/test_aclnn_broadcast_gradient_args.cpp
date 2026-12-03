@@ -104,7 +104,8 @@ int main()
         aclrtDestroyStream(stream);
         aclrtResetDevice(deviceId);
         aclFinalize();
-        return 0;
+        // 跳过执行时返回非零码，避免 CI/脚本把“未执行”当成“通过”
+        return 2;
     }
 
     // 2. 构造输入与输出，需要根据API的接口自定义构造
