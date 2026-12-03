@@ -388,7 +388,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxisV2(
     - 其他维度与输入x一致。
     - 举例：输入x的shape为[B, M, N]，目的数据类型为FP8类时，对应的y1和y2的shape为[B, M, N]，mxscale1的shape为[B, M, (ceil(N/32)+2-1)/2, 2]，mxscale2的shape为[B, (ceil(M/32)+2-1)/2, N, 2]。
  - 确定性说明：aclnnDynamicMxQuantWithDualAxisV2默认确定性实现。
- - 当输入x的数据类型为FLOAT32时：目的类型支持FLOAT8_E4M3FN/FLOAT8_E5M2/FLOAT4_E2M1/FLOAT4_E1M2；scaleAlg按数据类型取合法值（FP8支持0/1，FLOAT4_E2M1支持0/2，FLOAT4_E1M2仅0），均为真fp32实现；其中scaleAlg=2时块缩放因子按FP32精度计算；且x为FLOAT32时，-1轴和-2轴的维度都必须大于等于32。
+ - 当输入x的数据类型为FLOAT32时：目的类型支持FLOAT8_E4M3FN/FLOAT8_E5M2/FLOAT4_E2M1/FLOAT4_E1M2；scaleAlg按数据类型取合法值（FP8支持0/1，FLOAT4_E2M1支持0/2，FLOAT4_E1M2仅0），均为真fp32实现；其中scaleAlg=2时块缩放因子按FP32精度计算。
 
 ## 调用示例
 

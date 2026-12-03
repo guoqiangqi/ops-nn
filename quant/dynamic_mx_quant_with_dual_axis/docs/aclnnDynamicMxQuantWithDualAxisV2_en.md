@@ -390,7 +390,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxisV2(
     - Other dimensions are consistent with input x.
     - Example: When the shape of input x is [B, M, N] and the target data type is FP8 type, the corresponding shapes of y1 and y2 are [B, M, N], the shape of mxscale1 is [B, M, (ceil(N/32)+2-1)/2, 2], and the shape of mxscale2 is [B, (ceil(M/32)+2-1)/2, N, 2].
  - aclnnDynamicMxQuantWithDualAxisV2 defaults to a deterministic implementation.
- - When x is of type FLOAT32: the destination types support FLOAT8_E4M3FN/FLOAT8_E5M2/FLOAT4_E2M1/FLOAT4_E1M2; scaleAlg follows the valid values of the destination dtype (FP8 supports 0/1, FLOAT4_E2M1 supports 0/2, FLOAT4_E1M2 only 0), all true fp32; when scaleAlg=2 the block scale is computed in FP32 precision; when x is FLOAT32, both the -1 and -2 axis dimensions must be >= 32.
+ - When x is of type FLOAT32: the destination types support FLOAT8_E4M3FN/FLOAT8_E5M2/FLOAT4_E2M1/FLOAT4_E1M2; scaleAlg follows the valid values of the destination dtype (FP8 supports 0/1, FLOAT4_E2M1 supports 0/2, FLOAT4_E1M2 only 0), all true fp32; when scaleAlg=2 the block scale is computed in FP32 precision.
 
 ## Example
 

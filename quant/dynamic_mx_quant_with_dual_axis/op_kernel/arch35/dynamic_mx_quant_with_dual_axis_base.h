@@ -335,6 +335,12 @@ DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, sc
     LocalTensor<uint16_t> mxScale1ReciprocalLocal = mxScale1ReciprocalBuf.Get<uint16_t>();
     LocalTensor<uint16_t> mxScale2ReciprocalLocal = mxScale2ReciprocalBuf.Get<uint16_t>();
     LocalTensor<uint8_t> tmpScale2Local = tmpScale2Buf.Get<uint8_t>();
+    if constexpr (kFp32In) {
+        // fp32 路径 UB 复用会残留脏数据；scale2 的补位/未配对块区域必须为 0（bf16 依赖缓冲天然为 0）。
+        // post-loop 的 Interleave 按偶数对处理，calcBlockLoop 为奇数时会读写未写入的补位行。
+        Duplicate<uint8_t>(mxScale2, static_cast<uint8_t>(0), static_cast<uint32_t>(mxScale2BufferSize_));
+        Duplicate<uint8_t>(tmpScale2Local, static_cast<uint8_t>(0), static_cast<uint32_t>(mxScale2BufferSize_));
+    }
 
     __ubuf__ xDtype* xAddr = nullptr;
     if constexpr (!kFp32In) {
@@ -2584,10 +2590,11 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype,
         LocalTensor<xGmDtype> xFp32 = xFp32Buf.template Get<xGmDtype>();
         if (dimNeg1IsOdd) {
             Duplicate<xGmDtype>(xFp32, static_cast<xGmDtype>(0), ubRowLen_ * ubRowCount_);
-            event_t eventIDVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-            SetFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
-            WaitFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
         }
+        // fp32 单缓冲：先等上一轮 V（ComputeAll/Cast 读 xFp32Buf）完成，再 MTE2 覆盖，避免跨迭代竞态
+        event_t eventIDVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+        SetFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
+        WaitFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
         DataCopyPad(xFp32, xGm1_[offset], copyInParams, padParams);
 
         event_t eventIDMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));

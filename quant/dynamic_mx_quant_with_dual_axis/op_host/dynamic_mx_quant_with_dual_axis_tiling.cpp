@@ -223,18 +223,8 @@ ge::graphStatus DynamicMxQuantWithDualAxisTiling::CheckShape() const
                                                          "The shape dim of x must be greater than or equal to 2"),
                 return ge::GRAPH_FAILED);
 
-    // fp32 输入（对齐单轴 DynamicMxQuant）：两个量化轴（-1、-2）长度都必须 >= 32
-    auto inputXFp32ShapePtr = context_->GetInputDesc(INDEX_INPUT_X);
-    if (inputXFp32ShapePtr != nullptr && INPUT_FP32_DTYPE_SET.count(inputXFp32ShapePtr->GetDataType()) != 0) {
-        int64_t dimNeg1 = xShape.GetDim(xShape.GetDimNum() - 1);
-        int64_t dimNeg2 = xShape.GetDim(xShape.GetDimNum() - DIGIT_TWO);
-        OP_CHECK_IF(
-            dimNeg1 < BLOCK_SIZE || dimNeg2 < BLOCK_SIZE,
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                context_->GetNodeName(), "x", Ops::Base::ToString(xShape),
-                "When the dtype of x is FLOAT, both the -1 and -2 axis size must be greater than or equal to 32"),
-            return ge::GRAPH_FAILED);
-    }
+    // 与单轴 DynamicMxQuant / DynamicBlockMxQuant 对齐：fp32 不对量化轴长度额外设限
+    // （block 恒为 32，尾块按补齐处理），此处不再校验 -1/-2 轴 >= 32。
 
     auto outputYPtr = context_->GetOutputDesc(INDEX_OUTPUT_Y1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputYPtr);
