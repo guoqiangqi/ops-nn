@@ -227,7 +227,7 @@ aclnnStatus aclnnConvolutionBackward(
     <tr>
       <td>transposed</td>
       <td>Input</td>
-      <td>Flag for enabling transposed convolution. When its value is True, transposed convolution is enabled.</td>
+      <td>Flag that indicates whether transposed convolution is enabled. The bool value range is true and false. Transposed convolution is enabled when the value is True.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -381,8 +381,8 @@ aclnnStatus aclnnConvolutionBackward(
    <tr>
    </tr>
    <tr>
-     <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-     <td rowspan="7">161002</td>
+     <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+     <td rowspan="8">161002</td>
    </tr>
    <tr>
      <td>The data type of gradOutput, input, or weight is not within the supported range.</td>
@@ -397,7 +397,10 @@ aclnnStatus aclnnConvolutionBackward(
      <td>The shape of biasSizes, stride, padding, dilation, or outputPadding does not meet the constraint.</td>
    </tr>
    <tr>
-     <td>Does not satisfy groups * C dimension of weight = C dimension of input.</td>
+     <td>For Atlas A2 and Atlas A3 series products in the 3D transposed=false scenario, when the D, H, and W dimensions of weight are all 1, stride is greater than 1 or padding is greater than 0.</td>
+   </tr>
+   <tr>
+     <td>The condition groups * C dimension of weight = C dimension of input is not met.</td>
    </tr>
    <tr>
      <td>The current processor does not support convolution backward propagation.</td>
@@ -566,8 +569,9 @@ aclnnStatus aclnnConvolutionBackward(
    </tr>
    <tr>
      <th scope="row">dtype constraint</th>
-     <td>
-        Only when transposed=true and output_mask[0]=true, the data type supports HIFLOAT8 and FLOAT8_E4M3FN.
+     <td>        The data types support HIFLOAT8 and FLOAT8_E4M3FN only when transposed=true and outputMask[0]=true.
+     </td>
+     <td>        HIFLOAT8 and FLOAT8_E4M3FN are not supported.
      </td>
      <td>
         HIFLOAT8 and FLOAT8_E4M3FN are not supported.
@@ -595,8 +599,10 @@ aclnnStatus aclnnConvolutionBackward(
    </tr>
    <tr>
      <th scope="row">Other constraints</th>
-     <td>
-        The computation behavior of the gradient in the padding region depends on the input shape. Depending on the operator optimization strategy, the gradient in the padding region may be directly set to 0.
+     <td>        <ul>
+        <li>The computation behavior of the gradients in the padding area depends on the input shape. Depending on the operator optimization strategy, the gradients in the padding area may be directly set to 0.</li>
+        <li>For 3D transposed=false scenarios, when the D, H, and W dimensions of weight are all 1, strideD, strideH, and strideW must be 1, and paddingD, paddingH, and paddingW must be 0.</li>
+        </ul>
      </td>
      <td>-</td>
      <td>

@@ -25,7 +25,7 @@
 
 ## Function
 
-- Description: Implements one-dimensional convolution with input and output dimensions of **T** (time or spatial dimension), **B** (batch), and **C** (channel).
+- Description: Implements one-dimensional convolution with input and output dimensions of **H** (time or spatial dimension), **N** (batch), and **C** (channel).
 - Formula:
   Assume that the input (self) shape is ($H_{\text{in}},N,C_{\text{in}}$) and the output (output) shape is ($H_{\text{out}},N,C_{\text{out}}$). The output is expressed as:
 
@@ -33,7 +33,7 @@
   output_{N_i,C_{out j}} = bias(C_{out j}) + \sum_{k = 0}^{C_{in} - 1} weight(k, C_{out j}) \cdot self(N_i, k)
   $$
 
-  Where $N$ represents the batch size, $C$ represents the number of channels, and $H$ represents the time or spatial dimension.
+  Where $N$ represents the batch size, $C_{\text{in}}$ and $C_{\text{out}}$ represent the numbers of input and output channels respectively, $H_{\text{in}}$ and $H_{\text{out}}$ represent the input and output lengths in the time or spatial dimension respectively, $K$ represents the kernel length in the time or spatial dimension, $\text{weight}(k,C_{\text{out}j})$ represents the convolution weight between the $k$-th input channel and the $C_{\text{out}j}$-th output channel, $\text{bias}(C_{\text{out}j})$ represents the bias of the $C_{\text{out}j}$-th output channel, and $N_i$ and $C_{\text{out}j}$ represent the batch index and output-channel index respectively.
 
 ## Prototype
 
@@ -286,17 +286,14 @@ aclnnStatus aclnnConvTbc(
    <tbody>
    <tr>
      <th scope="row">self, weight</th>
-     <td>
-        <ul>
-          <li>The data type of self and weight does not support HIFLOAT8.</li>
-          <li>self supports N, C, and L dimensions greater than or equal to 0.</li>
-          <li>weight supports N and C dimensions greater than or equal to 0, and the L dimension (convolution kernel size) greater than 0.</li>
+     <td>        <ul>
+          <li>The data types of self and weight do not support HIFLOAT8. H, N, and C dimensions greater than or equal to 0 are supported for self.</li>
+          <li>weight supports C<sub>in</sub> and C<sub>out</sub> dimensions greater than or equal to 0, and the K dimension (kernel size) must be greater than 0.</li>
         </ul>
      </td>
-     <td>
-        <ul>
-           <li>self supports N and C dimensions greater than or equal to 0, and supports the L dimension greater than or equal to 0 (the case equal to 0 is supported only when the L dimension deduced for output is also equal to 0).</li>
-           <li>weight supports N and C dimensions greater than or equal to 0 (the case where N is equal to 0 is supported only when the N dimension of bias and the C dimension of output are also equal to 0; the support for the C dimension size is consistent with the C dimension of self), and the L dimension size should be within the range of [1,255].</li>
+     <td>        <ul>
+           <li>self supports H, N, and C dimensions greater than or equal to 0 (the H dimension can be 0 only when the derived H dimension of output is also 0).</li>
+           <li>weight supports C<sub>in</sub> and C<sub>out</sub> dimensions greater than or equal to 0 (C<sub>out</sub> can be 0 only when the C<sub>out</sub> dimension of bias and the C dimension of output are also 0). The supported C<sub>in</sub> dimension size is the same as that of self, and the K dimension size must be within the range of [1,255].</li>
         </ul>
      </td>
    </tr>
@@ -311,13 +308,11 @@ aclnnStatus aclnnConvTbc(
    </tr>
    <tr>
      <th scope="row">output</th>
-     <td>
-        output supports N, C, and L dimensions greater than or equal to 0 (the case equal to 0 is supported only when the N, C, or L dimension of self is equal to 0).
+     <td>        output supports H, N, and C dimensions greater than or equal to 0 (a dimension can be 0 only when the corresponding H, N, or C dimension of self is 0).
      </td>
-     <td>
-        <ul>
-          <li>Supports the N dimension greater than or equal to 0, and supports the C dimension greater than or equal to 0 (the case equal to 0 is supported only when the N dimension of weight is equal to 0).</li>
-          <li>Supports the L dimension greater than or equal to 0 (the case equal to 0 is supported only when the L dimension of self is equal to 0).</li>
+     <td>        <ul>
+          <li>Supports H and N dimensions greater than or equal to 0 and a C dimension greater than or equal to 0 (the C dimension can be 0 only when the C<sub>out</sub> dimension of weight is 0).</li>
+          <li>The H dimension can be 0 only when the H dimension of self is 0.</li>
         </ul>
      </td>
    </tr>
