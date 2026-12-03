@@ -8,6 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <algorithm>
+
 #include "op_common/op_host/util/op_const_def.h"
 #include "depthwise_to_conv2d_fusion_pass.h"
 
@@ -25,7 +27,6 @@ using namespace fusion;
 
 void DepthwiseToConv2dFusionPass::InitMember()
 {
-    npuArch = Ops::Base::DAV_RESV;
     isNdArch = false;
     fmapChannel = 0;
     hasPrivatePads = false;
@@ -122,6 +123,13 @@ bool DepthwiseToConv2dFusionPass::GetDepthwiseConvAttrs(const GNode& depthwiseNo
         AscendString paddingStr;
         if (depthwiseNode.GetAttr(PADDING, paddingStr) == GRAPH_SUCCESS) {
             const std::string paddingMode = paddingStr.GetString();
+            const bool sameFamily = paddingMode == "SAME" || paddingMode == "SAME_UPPER" || paddingMode == "SAME_LOWER";
+            const bool nonZeroPads = std::any_of(depthwiseAttrs.pads.begin(), depthwiseAttrs.pads.end(),
+                                                 [](int64_t value) { return value != 0; });
+            if (sameFamily && nonZeroPads) {
+                OP_LOGW(FUSION_NAME, "%s has non-zero pads (count %zu) with padding=%s, pads will be overridden.",
+                        convDescInfo.nodeNameStr.c_str(), depthwiseAttrs.pads.size(), paddingMode.c_str());
+            }
             if (paddingMode == "VALID") {
                 depthwiseAttrs.pads = std::vector<int64_t>{0, 0, 0, 0};
             } else if (paddingMode == "SAME") {
@@ -186,7 +194,7 @@ bool DepthwiseToConv2dFusionPass::MeetRequirements(const GNode& depthwiseNode)
 {
     InitMember();
 
-    isNdArch = ConvFusionUtilsPass::CheckArchList(ND_ARCH_LIST, npuArch, true);
+    isNdArch = ConvFusionUtilsPass::CheckArchList(ND_ARCH_LIST, true);
     FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::GetConvDescInfo(depthwiseNode, convDescInfo), return false);
     OP_LOGD(convDescInfo.nodeNameStr, "Begin to do DepthwiseToConv2dFusionPass.");
 
