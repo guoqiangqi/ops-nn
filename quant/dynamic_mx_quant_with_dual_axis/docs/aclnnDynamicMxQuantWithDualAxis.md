@@ -147,7 +147,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxis(
       <td>输入</td>
       <td>表示输入x，对应公式中V<sub>i</sub>。</td>
       <td><ul><li>目的类型为FLOAT4_E2M1、FLOAT4_E1M2时，x的最后一维必须是偶数。</li></ul></td>
-      <td>FLOAT16、BFLOAT16</td>
+      <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>2-7</td>
       <td>√</td>
@@ -330,6 +330,8 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxis(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
+
+ - 当输入x的数据类型为FLOAT32时：目的类型支持FLOAT8_E4M3FN/FLOAT8_E5M2/FLOAT4_E2M1/FLOAT4_E1M2；scaleAlg按数据类型取合法值（FP8支持0/1，FLOAT4_E2M1/FLOAT4_E1M2仅支持0），均为真fp32实现。
 
  - 关于x、mxscale1Out、mxscale2Out的shape约束说明如下：
     - rank(mxscale1Out) = rank(x) + 1。
