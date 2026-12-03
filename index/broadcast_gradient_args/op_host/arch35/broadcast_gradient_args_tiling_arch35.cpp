@@ -73,6 +73,24 @@ public:
                                                    "x1 and x2 should have the same dtype");
             return ge::GRAPH_FAILED;
         }
+        // 输出 dtype 必须与对应输入一致（文档约定 y1 同 x1、y2 同 x2），
+        // 图模式此前未校验，可能把索引写进错误 dtype 的缓冲
+        constexpr size_t INDEX_Y1 = 2;
+        constexpr size_t INDEX_Y2 = 3;
+        auto y1Desc = context_->GetOutputDesc(INDEX_Y1);
+        auto y2Desc = context_->GetOutputDesc(INDEX_Y2);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, y1Desc);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, y2Desc);
+        if (y1Desc->GetDataType() != x1Dtype) {
+            OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "y1",
+                                      Ops::Base::ToString(y1Desc->GetDataType()).c_str(), "same as x1");
+            return ge::GRAPH_FAILED;
+        }
+        if (y2Desc->GetDataType() != x2Dtype) {
+            OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "y2",
+                                      Ops::Base::ToString(y2Desc->GetDataType()).c_str(), "same as x2");
+            return ge::GRAPH_FAILED;
+        }
         if (shape1.GetDimNum() != 1 || shape2.GetDimNum() != 1) {
             std::string dimMsg = std::to_string(shape1.GetDimNum()) + " and " + std::to_string(shape2.GetDimNum());
             OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "x1 and x2", dimMsg.c_str(),
