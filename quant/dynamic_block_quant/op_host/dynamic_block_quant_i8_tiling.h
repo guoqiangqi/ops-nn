@@ -26,7 +26,7 @@ class DynamicBlockQuantI8 {
 public:
     explicit DynamicBlockQuantI8(gert::TilingContext* ctx) : context(ctx) {};
     ge::graphStatus DoTiling(DynamicBlockQuantTilingParam& tilingParam);
-    ge::graphStatus CheckParams(DynamicBlockQuantTilingParam& tilingParam);
+    ge::graphStatus CheckParams(DynamicBlockQuantTilingParam& tilingParam) const;
     void SetTilingData(DynamicBlockQuantTilingData& tilingData, const DynamicBlockQuantTilingParam& tilingParam);
 
 private:
