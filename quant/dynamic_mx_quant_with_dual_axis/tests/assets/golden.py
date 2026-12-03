@@ -151,10 +151,10 @@ def _mx_calculate_share_exp(fp_array, scale_axis, mx_ele_dtype):
     ele_emax = int(np.log2(max_norm))
     fp_abs_max = np.max(np.abs(fp_array), axis=scale_axis, keepdims=True)
     if fp_array.dtype.name == "float32":
-        # fp32 输入：逐位提取指数，避免 log2 在 2 的幂附近的舍入误差
+        # fp32 输入：逐位提取指数，避免 log2 在 2 的幂附近的舍入误差；inf/nan 块与 fp16/bf16 路径一致取 NaN scale
         bits = np.ascontiguousarray(fp_abs_max, dtype=np.float32).view(np.uint32)
         e = (bits >> np.uint32(23)).astype(np.int32)
-        res = (np.where(e == 255, 128, np.where(e == 0, -127, e - 127)).astype(np.float32)
+        res = (np.where(e == 255, np.float32("inf"), np.where(e == 0, -127, e - 127)).astype(np.float32)
                - np.float32(ele_emax))
         res[np.asarray(fp_abs_max) == 0] = -float("inf")
         return res

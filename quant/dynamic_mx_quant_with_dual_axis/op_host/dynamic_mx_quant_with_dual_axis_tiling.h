@@ -90,7 +90,7 @@ private:
     void SetTilingKey();
     void SetTilingData() const;
     void PrintTilingData() const;
-    void SplitCore(int64_t blockW, int64_t blockSize);
+    ge::graphStatus SplitCore(int64_t blockW, int64_t blockSize);
 
     RoundModeList GetRoundMode(const std::string& roundMode) const;
 
