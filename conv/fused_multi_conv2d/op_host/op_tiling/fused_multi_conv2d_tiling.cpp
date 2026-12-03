@@ -1136,7 +1136,7 @@ inline bool RequiredAttrsPresent(const gert::RuntimeAttrs* attrs, const char* no
         }
         if (missing) {
             OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, requirement.name,
-                                                     "this parameter must be set and cannot be nullptr");
+                                                     "This parameter must be set and cannot be nullptr");
             return false;
         }
     }
@@ -1192,12 +1192,12 @@ inline bool ReadPerConvBools(const gert::RuntimeAttrs* attrs, size_t attrIndex, 
         out[layer] = false;
     }
     if (attrs == nullptr || attrs->GetAttrNum() <= attrIndex) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, name, "this parameter must be set and cannot be nullptr");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, name, "This parameter must be set and cannot be nullptr");
         return false;
     }
     const auto* attrValues = attrs->GetAttrPointer<gert::ContinuousVector>(attrIndex);
     if (attrValues == nullptr) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, name, "this parameter cannot be nullptr");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, name, "This parameter cannot be nullptr");
         return false;
     }
     if (attrValues->GetSize() != NUM_CONVS) {
@@ -1418,7 +1418,7 @@ bool ReadStrides(const gert::RuntimeAttrs* attrs, const char* nodeName, int& str
     }
     if (strideValues[0] != strideValues[1] || strideValues[2] != strideValues[3]) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, "strides", FormatIntList(strideValues, 4).c_str(),
-                                              "the height and width strides of each convolution must be equal");
+                                              "The height and width strides of each convolution must be equal");
         return false;
     }
     stride1 = static_cast<int>(strideValues[0]);
@@ -1478,7 +1478,7 @@ bool CheckedConvExtent(int64_t input, int kernel, int stride, int pad, const cha
         const std::string actual = "padded extent=" + std::to_string(padded) + ", kernel=" + std::to_string(kernel);
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             nodeName, "x, filters, pads", actual.c_str(),
-            "the padded input extent must contain the kernel extent and fit in the int range");
+            "The padded input extent must contain the kernel extent and fit in the int range");
         return false;
     }
     output = (padded - kernel) / stride + 1;
@@ -1670,8 +1670,8 @@ static bool ReadFixedShift(const gert::RuntimeAttrs* attrs, bool a16w8, const ch
         fixedShift[1] > S::FIX_SHIFT_LEN_A16W16) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             nodeName, "fixed_shift_value", FormatIntList(fixedShift, NUM_CONVS).c_str(),
-            ("the first value must be in [0," + std::to_string(firstLimit) + "], and the second value must be in [0," +
-             std::to_string(S::FIX_SHIFT_LEN_A16W16) + "]")
+            ("The current value is not within the valid range. The valid range is [0," + std::to_string(firstLimit) +
+             "] for the first value and [0," + std::to_string(S::FIX_SHIFT_LEN_A16W16) + "] for the second value")
                 .c_str());
         return false;
     }
@@ -1725,7 +1725,7 @@ static bool ValidateStorageFormats(gert::TilingContext* context, const ConvTenso
                      std::to_string(static_cast<int>(ge::GetPrimaryFormat(tensors.f2Desc->GetStorageFormat()))) +
                      ", y=" + std::to_string(static_cast<int>(ge::GetPrimaryFormat(tensors.yDesc->GetStorageFormat())));
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(context->GetNodeName(), "x, filter1, filter2, y", actual.c_str(),
-                                                "the storage formats must be NCHW, FRACTAL_Z, FRACTAL_Z, "
+                                                "The storage formats must be NCHW, FRACTAL_Z, FRACTAL_Z, "
                                                 "and NCHW");
         return false;
     }
@@ -1785,13 +1785,12 @@ static bool ReadConvolutionInputs(gert::TilingContext* context, const ConvTensor
         return false;
     }
     if (filter1.inputChannels != GetStorageDim(tensors.xShape, 1) || filter2.inputChannels != filter1.outputChannels) {
-        const std::string actual = "filter1.inputChannels=" + std::to_string(filter1.inputChannels) +
-                                   ", x.channels=" + std::to_string(GetStorageDim(tensors.xShape, 1)) +
-                                   ", filter2.inputChannels=" + std::to_string(filter2.inputChannels) +
-                                   ", filter1.outputChannels=" + std::to_string(filter1.outputChannels);
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "filter1.inputChannels, filter2.inputChannels",
-                                               actual.c_str(),
-                                               "filter logical Cin must match x channels and preceding Cout");
+        const std::string actual = "x=" + FormatShape(tensors.xShape->GetStorageShape()) +
+                                   ", filter1=" + FormatShape(tensors.f1Shape->GetOriginShape()) +
+                                   ", filter2=" + FormatShape(tensors.f2Shape->GetOriginShape());
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context->GetNodeName(), "x, filter1, filter2", actual.c_str(),
+            "Shape[1] of x must equal Shape[1] of filter1, and Shape[1] of filter2 must equal Shape[0] of filter1");
         return false;
     }
     FillConvolutionInputs(tensors, filter1, filter2, inputs);
@@ -1820,19 +1819,19 @@ static bool SelectConvolutionGeometry(const S::ConvTilingInputs& inputs, const C
     if (status == S::RJ_OK) {
         return true;
     }
-    const std::string reason = std::string("unsupported geometry: ") + S::RejectText(status) + "; x=[" +
-                               std::to_string(inputs.batchSize) + "," + std::to_string(inputs.inputChannels) + "," +
-                               std::to_string(inputs.inputHeight) + "," + std::to_string(inputs.inputWidth) + "]" +
-                               " cout=" + std::to_string(inputs.outputChannels1) + "/" +
-                               std::to_string(inputs.outputChannels2) +
-                               " kernel=" + std::to_string(inputs.kernelHeight1) + "x" +
+    const std::string reason = std::string("The tiling search cannot find a supported geometry. ") +
+                               S::RejectText(status) + ". The inputs are x=[" + std::to_string(inputs.batchSize) + "," +
+                               std::to_string(inputs.inputChannels) + "," + std::to_string(inputs.inputHeight) + "," +
+                               std::to_string(inputs.inputWidth) + "], cout=" + std::to_string(inputs.outputChannels1) +
+                               "/" + std::to_string(inputs.outputChannels2) +
+                               ", kernel=" + std::to_string(inputs.kernelHeight1) + "x" +
                                std::to_string(inputs.kernelWidth1) + "/" + std::to_string(S::Kh2(inputs)) + "x" +
-                               std::to_string(S::Kw2(inputs)) + " stride=" + std::to_string(inputs.stride1) + "/" +
-                               std::to_string(inputs.stride2) + " pad=" + std::to_string(inputs.paddingHeight1) + "," +
+                               std::to_string(S::Kw2(inputs)) + ", stride=" + std::to_string(inputs.stride1) + "/" +
+                               std::to_string(inputs.stride2) + ", pad=" + std::to_string(inputs.paddingHeight1) + "," +
                                std::to_string(inputs.paddingWidth1) + "/" + std::to_string(inputs.paddingHeight2) +
                                "," + std::to_string(inputs.paddingWidth2) +
-                               " elemBytes=" + std::to_string(inputs.inputElementBytes) +
-                               " L1=" + std::to_string(platformInfo.l1Budget);
+                               ", elemBytes=" + std::to_string(inputs.inputElementBytes) +
+                               ", and L1=" + std::to_string(platformInfo.l1Budget);
     OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "x, filters, strides, pads", reason.c_str());
     return false;
 }
@@ -2017,13 +2016,12 @@ static bool ValidateLogicalShapeInfo(const ConvLogicalShapeInfo& shapes, const c
     }
     if (shapes.filter1.inputChannels != shapes.inputShape->GetDim(1) ||
         shapes.filter2.inputChannels != shapes.filter1.outputChannels) {
-        const std::string actual = "filter1.inputChannels=" + std::to_string(shapes.filter1.inputChannels) +
-                                   ", x.channels=" + std::to_string(shapes.inputShape->GetDim(1)) +
-                                   ", filter2.inputChannels=" + std::to_string(shapes.filter2.inputChannels) +
-                                   ", filter1.outputChannels=" + std::to_string(shapes.filter1.outputChannels);
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            nodeName, "filter1.inputChannels, filter2.inputChannels", actual.c_str(),
-            "the input channels of each filter must match the preceding tensor channels");
+        const std::string actual = "x=" + FormatShape(*shapes.inputShape) +
+                                   ", filter1=" + FormatShape(*shapes.filterShape1) +
+                                   ", filter2=" + FormatShape(*shapes.filterShape2);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            nodeName, "x, filter1, filter2", actual.c_str(),
+            "Shape[1] of x must equal Shape[1] of filter1, and Shape[1] of filter2 must equal Shape[0] of filter1");
         return false;
     }
     return true;
@@ -2047,21 +2045,6 @@ static bool ReadInferenceConvolutionInputs(gert::InferShapeContext* context, con
     if (!ReadStrides(attrs, context->GetNodeName(), inputs.stride1, inputs.stride2) ||
         !ReadPads(attrs, context->GetNodeName(), inputs.paddingHeight1, inputs.paddingWidth1, inputs.paddingHeight2,
                   inputs.paddingWidth2)) {
-        return false;
-    }
-    if (inputs.kernelHeight1 <= 0 || inputs.kernelWidth1 <= 0 || inputs.kernelHeight2 <= 0 ||
-        inputs.kernelWidth2 <= 0 || inputs.stride1 <= 0 || inputs.stride2 <= 0 || inputs.paddingHeight1 < 0 ||
-        inputs.paddingWidth1 < 0 || inputs.paddingHeight2 < 0 || inputs.paddingWidth2 < 0) {
-        const std::string actual = "kernel=" + std::to_string(inputs.kernelHeight1) + "x" +
-                                   std::to_string(inputs.kernelWidth1) + "/" + std::to_string(inputs.kernelHeight2) +
-                                   "x" + std::to_string(inputs.kernelWidth2) +
-                                   " stride=" + std::to_string(inputs.stride1) + "/" + std::to_string(inputs.stride2) +
-                                   " pad=" + std::to_string(inputs.paddingHeight1) + "," +
-                                   std::to_string(inputs.paddingWidth1) + "/" + std::to_string(inputs.paddingHeight2) +
-                                   "," + std::to_string(inputs.paddingWidth2);
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "kernel, stride, padding", actual.c_str(),
-                                               "The kernel and stride values must be positive, and the padding values "
-                                               "must be nonnegative");
         return false;
     }
     return true;
