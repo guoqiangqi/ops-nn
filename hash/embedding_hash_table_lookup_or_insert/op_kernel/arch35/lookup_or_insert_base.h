@@ -42,6 +42,39 @@ constexpr size_t COUNTER_OFFSET = 1 * sizeof(int64_t);
 constexpr size_t VALUES_OFFSET = 3 * sizeof(int64_t);
 constexpr int32_t BIG_ENDIAN_ONE = 16777216; // 0x 01,00,00,00
 constexpr int32_t EVICTED_FLAG_MASK = 1 << 3;
+// 第 23 字节 bit1（int32@20 的 1<<25）：准入标志，与 export 按准入过滤读取的字段相同
+constexpr int32_t ADMISSION_FLAG_MASK = 1 << 25;
+
+// 对寄存器中的键值做与 GM 版本逐位一致的 MurmurHash3：供"替换查表键但不回写 keys 张量"的路径使用
+__simt_callee__ __aicore__ inline uint32_t MurmurHash3Int64Value(int64_t key, int len, uint32_t seed)
+{
+    const uint32_t c1 = 0xcc9e2d51;
+    const uint32_t c2 = 0x1b873593;
+    const int r1 = 15;
+    const int r2 = 13;
+    const int m = 5;
+    const uint32_t n = 0xe6546b64;
+    uint32_t hash = seed;
+    const int nblocks = len / 4;
+    const uint32_t w0 = static_cast<uint32_t>(key & 0xffffffffLL);
+    const uint32_t w1 = static_cast<uint32_t>(key >> 32);
+
+    for (uint16_t i = 0; i < nblocks; ++i) {
+        uint32_t k = (i == 0) ? w0 : w1;
+        k *= c1;
+        k = (k << r1) | (k >> (32 - r1));
+        k *= c2;
+        hash ^= k;
+        hash = ((hash << r2) | (hash >> (32 - r2))) * m + n;
+    }
+    hash ^= len;
+    hash ^= hash >> 16;
+    hash *= 0x85ebca6b;
+    hash ^= hash >> 13;
+    hash *= 0xc2b2ae35;
+    hash ^= hash >> 16;
+    return hash;
+}
 
 template <HardEvent event>
 __aicore__ inline void SetWaitFlag()

@@ -43,7 +43,8 @@ namespace ge {
  * @li default_value: Optional, float, default value set by customer. default is 0.
  * @li filter_key_flag: Optional, bool, set true to enable filter_key, set false to disable the function of filter key.
  *default is false.
- * @li filter_key: Optional, int, filter input key and return default_value when flag is true. default is -1.
+ * @li filter_key: Optional, int. When filter_key_flag is true, each key equal to filter_key is replaced by default_key
+ *     (if default_key_or_value is true) or filled with default_value (otherwise). default is -1.
  */
 REG_OP(EmbeddingHashTableLookupOrInsert)
     .INPUT(table_handle, TensorType({DT_INT64}))

@@ -73,14 +73,14 @@ English | [简体中文](./README.md)
     <tr>
       <td>filter_mode</td>
       <td>Input attribute</td>
-      <td>Admission filter mode, with the default no_filter (no filtering).</td>
+      <td>Admission filter mode, either no_filter or counter; the default is no_filter.</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
     <tr>
       <td>filter_freq</td>
       <td>Input attribute</td>
-      <td>Admission frequency threshold, used when filter_mode takes effect, with the default 0.</td>
+      <td>Admission frequency threshold, effective in counter mode: a key returns the bucket values once its hit count reaches this value or its admission flag is already set, and default_value is returned before that. The default is 0 (no threshold).</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
@@ -108,7 +108,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>filter_key_flag</td>
       <td>Input attribute</td>
-      <td>Whether to enable filter_key filtering, with the default false.</td>
+      <td>Whether to enable filter_key filtering, with the default false. When true, a key equal to filter_key is looked up with default_key if default_key_or_value is true, or filled with default_value otherwise; the keys input is never modified.</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
@@ -123,7 +123,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- `bucket_size` must be positive for any lookup or insertion. Empty `keys` produce an empty tensor. A nonpositive bucket count is also accepted when `filter_key_flag=true`, `default_key_or_value=false`, and every key equals `filter_key`. In that case, each output row is filled with `default_value`.
 
 ## Invocation Description
 
