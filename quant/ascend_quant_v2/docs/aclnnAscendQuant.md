@@ -104,7 +104,7 @@ aclnnStatus aclnnAscendQuant(
       <td>scale（aclTensor*）</td>
       <td>输入</td>
       <td>量化中的scale值。对应公式中的`scale`。</td>
-      <td><ul><li>支持空Tensor。</li><li>`scale`支持1维张量或多维张量（当shape为1维张量时，`scale`的第0维需要等于x的最后一维或等于1；当shape为多维张量时，`scale`的维度需要和`x`保持一致，最后一个维度的值需要和`x`保持一致，其他维度为1）。</li><li>如果`x`的dtype不是FLOAT32，需要和`x`的dtype一致。</li><li>当数据格式为NZ时，`scale`的所有元素值为1。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>`scale`支持1维张量或多维张量（当shape为1维张量时，`scale`的第0维需要等于x的最后一维或等于1；当shape为多维张量时，`scale`的维度需要和`x`保持一致，最后一个维度的值需要和`x`保持一致，其他维度为1）。</li><li>当`scale`为多维张量且维度与`x`不一致时，该入参不支持。</li><li>如果`x`的dtype不是FLOAT32，需要和`x`的dtype一致。</li><li>当数据格式为NZ时，`scale`的所有元素值为1。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND、NZ</td>
       <td>1-8</td>
