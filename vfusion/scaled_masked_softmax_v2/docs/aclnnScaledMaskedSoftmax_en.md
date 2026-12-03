@@ -13,11 +13,20 @@
 
 ## Function
 
-- Description: Scales the input x by scale, applies the mask, and then performs softmax to obtain the output.
+- Description: first multiplies input x by scale, then sets the positions where the mask is true to -inf, and finally performs softmax along the last dimension. The positions where the mask is false retain the scaled values.
+- Implementation description: when the mask is true in the formula, the value is set to $-\infty$; the actual implementation fills in the minimum value of the data type at the corresponding computation precision (dtype min) instead of IEEE $-inf$. The specific value is consistent with the computation path: the FLOAT16 path uses the `float16` minimum value (corresponding bit pattern `0xFBFF`), and the FLOAT and BFLOAT16 paths use the `float32` minimum value (corresponding bit pattern `0xFF7FFFFF`) when computing in float32. After the `exp` of softmax, this value also approaches 0, which is numerically equivalent to setting the value to $-\infty$.
 - Formula:
 
   $$
-  y = Softmax((scale * x) * mask, dim = -1)
+  x_i' = -\infty, \quad mask_i = true
+  $$
+
+  $$
+  x_i' = scale \times x_i, \quad mask_i = false
+  $$
+
+  $$
+  y = Softmax(x', dim = -1)
   $$
 
   $$
@@ -85,7 +94,7 @@ aclnnStatus aclnnScaledMaskedSoftmax(
     <tr>
       <td>mask</td>
       <td>Input</td>
-      <td>The mask applied to x, which is mask in the formula.</td>
+      <td>bool mask, which is mask in the formula. Positions where the mask is true are set to -inf before softmax (actually the dtype minimum value; see the implementation description in Function). Positions where the mask is false retain scale * x.</td>
       <td>The shape must satisfy the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with x.</td>
       <td>BOOL</td>
       <td>ND</td>
