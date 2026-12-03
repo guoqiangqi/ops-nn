@@ -2091,9 +2091,40 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
     }
     int64_t copiedGateElements = chunkElementCount - skippedGateElements;
     if (copiedGateElements > 0) {
-        DataCopyExtParams gateCopyParams = {1, static_cast<uint32_t>(copiedGateElements * sizeof(DataType)), 0, 0, 0};
-        DataCopyPad(gradXGlobal_[rowIndex * doubleHiddenSize_ + chunkOffset + skippedGateElements],
-                    gradXLocal[skippedGateElements], gateCopyParams);
+        constexpr int64_t COPY_ALIGN_ELEMENTS = DATA_COPY_ALIGNMENT_BYTES / static_cast<int64_t>(sizeof(DataType));
+        int64_t misalignedElements = skippedGateElements % COPY_ALIGN_ELEMENTS;
+        if (misalignedElements == 0) {
+            DataCopyExtParams gateCopyParams = {1, static_cast<uint32_t>(copiedGateElements * sizeof(DataType)), 0, 0,
+                                                0};
+            DataCopyPad(gradXGlobal_[rowIndex * doubleHiddenSize_ + chunkOffset + skippedGateElements],
+                        gradXLocal[skippedGateElements], gateCopyParams);
+        } else {
+            // The 8-element subtree split is not 32B aligned for 16-bit dtypes.
+            // Move only the short unaligned head to the aligned tile base and keep
+            // the remainder at the next aligned boundary; the GM destination and
+            // the reserved FP32 scratch prefix are left untouched.
+            int64_t headElementCount = COPY_ALIGN_ELEMENTS - misalignedElements;
+            if (headElementCount > copiedGateElements) {
+                headElementCount = copiedGateElements;
+            }
+            // The head read is a scalar pass after VEC generated the tile.
+            Synchronize<HardEvent::V_S>();
+            for (int64_t index = 0; index < headElementCount; ++index) {
+                gradXLocal.SetValue(index, gradXLocal.GetValue(skippedGateElements + index));
+            }
+            Synchronize<HardEvent::S_MTE3>();
+            DataCopyExtParams headCopyParams = {1, static_cast<uint32_t>(headElementCount * sizeof(DataType)), 0, 0, 0};
+            DataCopyPad(gradXGlobal_[rowIndex * doubleHiddenSize_ + chunkOffset + skippedGateElements], gradXLocal,
+                        headCopyParams);
+            int64_t tailElementCount = copiedGateElements - headElementCount;
+            if (tailElementCount > 0) {
+                DataCopyExtParams tailCopyParams = {1, static_cast<uint32_t>(tailElementCount * sizeof(DataType)), 0, 0,
+                                                    0};
+                DataCopyPad(
+                    gradXGlobal_[rowIndex * doubleHiddenSize_ + chunkOffset + skippedGateElements + headElementCount],
+                    gradXLocal[skippedGateElements + headElementCount], tailCopyParams);
+            }
+        }
     }
 
     DataCopyExtParams upCopyParams = {1, static_cast<uint32_t>(chunkElementCount * sizeof(DataType)), 0, 0, 0};
