@@ -330,11 +330,9 @@ __aicore__ inline void RunBatches(LocalTensor<uint8_t> bytes, GlobalTensor<int64
         } else {
             Produce<Chunk>(bytes, ig, ug, pg, dir, base, cnt, plan, buckets);
         }
-        PipeBarrier<PIPE_ALL>();
         SyncAll();
         Consume<Chunk>(bytes, out, dst, packed, md, cnt, pitch, buckets, varSize);
         if (base + batch < count) {
-            PipeBarrier<PIPE_ALL>();
             SyncAll();
         }
     }
