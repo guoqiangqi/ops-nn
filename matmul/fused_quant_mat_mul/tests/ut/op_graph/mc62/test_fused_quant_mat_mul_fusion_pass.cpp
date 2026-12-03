@@ -24,7 +24,7 @@
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
 #include "platform/platform_info.h"
-#include "../../../op_graph/fusion_pass/fused_quant_mat_mul_fusion_pass.h"
+#include "../../../../op_graph/fusion_pass/mc62/fused_quant_mat_mul_fusion_pass.h"
 
 using namespace ge;
 
