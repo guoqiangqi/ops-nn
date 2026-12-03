@@ -241,6 +241,11 @@ aclnnStatus aclnnAscendQuant(
     <tr>
       <td>y的数据类型为INT32时，y的shape尾轴不是x的shape尾轴大小的1/8，或者x与y的shape的非尾轴的大小不一致。</td>
     </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_NULLPTR</td>
+      <td>561103</td>
+      <td>多维`scale`的维度与`x`不一致（如`scale`为[1,1]而`x`为[8]）的入参，在执行准备阶段返回。</td>
+    </tr>
   </tbody></table>
 
 ## aclnnAscendQuant
