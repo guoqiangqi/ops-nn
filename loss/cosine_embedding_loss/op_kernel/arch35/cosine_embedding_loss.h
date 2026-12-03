@@ -45,6 +45,8 @@ constexpr uint32_t CEL_STREAM_BURST_FEATURES = 28;
 constexpr uint32_t CEL_STREAM_TILE_FEATURES = 4 * CEL_STREAM_BURST_FEATURES;
 constexpr uint32_t CEL_INT_STREAM_ACC_PLANES = 6;
 constexpr uint32_t CEL_INT_STREAM_SCALAR_PITCH = CEL_UB_BLOCK_BYTES / sizeof(int32_t);
+// Keep sums of squared finite FP32 inputs in range, even for very long rows.
+constexpr float CEL_FP32_NORM_SCALE = 0x1p-100f;
 
 struct IntColumnStream {
     int64_t span = 0;
@@ -1083,6 +1085,22 @@ private:
         return (neg != neg || neg > 0.0f) ? neg : 0.0f;
     }
 
+    template <bool Rescale = false>
+    __aicore__ inline float ComputeFeatureBroadcastX2Stat(int64_t base, float& square)
+    {
+        float sum = 0.0f;
+        square = 0.0f;
+        for (int64_t c = 0; c < td_->d; ++c) {
+            float value = ReadAsFloat(x2Gm_, base + c * td_->x2ReduceStride);
+            if constexpr (Rescale) {
+                value *= CEL_FP32_NORM_SCALE;
+            }
+            sum += value;
+            square += value * value;
+        }
+        return sum;
+    }
+
     __aicore__ inline float ComputeFeatureBroadcastGroup(
         int64_t sharedIndex, const int64_t sharedAxes[COSINE_EMBEDDING_LOSS_MAX_RANK], int64_t sharedRank,
         const int64_t x1OnlyAxes[COSINE_EMBEDDING_LOSS_MAX_RANK], int64_t x1OnlyRank, int64_t x1Begin, int64_t x1End,
@@ -1096,14 +1114,16 @@ private:
         for (int64_t x2Index = 0; x2Index < x2OnlyCount; ++x2Index) {
             const int64_t x2Base = sharedX2Base +
                                    LinearOffsetForAxes(x2Index, x2OnlyAxes, x2OnlyRank, td_->x2OutStrides);
-            float sum = 0.0f;
             float square = 0.0f;
-            for (int64_t c = 0; c < td_->d; ++c) {
-                const float b = ReadAsFloat(x2Gm_, x2Base + c * td_->x2ReduceStride);
-                sum += b;
-                square += b * b;
+            float sum = ComputeFeatureBroadcastX2Stat(x2Base, square);
+            float eps = td_->eps;
+            if constexpr (IsSameType<X2T, float>::value) {
+                if (!(square < FLT_MAX)) {
+                    sum = ComputeFeatureBroadcastX2Stat<true>(x2Base, square);
+                    eps = 0.0f; // The scaled epsilon rounds to zero.
+                }
             }
-            const float stat = sum / sqrt(square + td_->eps);
+            const float stat = sum / sqrt(square + eps);
             if (stat != stat) {
                 return stat;
             }
@@ -1125,8 +1145,17 @@ private:
         for (int64_t x1Index = x1Begin; x1Index < x1End; ++x1Index) {
             const int64_t x1Base = sharedX1Base +
                                    LinearOffsetForAxes(x1Index, x1OnlyAxes, x1OnlyRank, td_->x1OutStrides);
-            const float a = ReadAsFloat(x1Gm_, x1Base);
-            const float scale = a / sqrt(dFloat * a * a + td_->eps);
+            float a = ReadAsFloat(x1Gm_, x1Base);
+            float square = dFloat * a * a;
+            float eps = td_->eps;
+            if constexpr (IsSameType<X1T, float>::value) {
+                if (!(square < FLT_MAX)) {
+                    a *= CEL_FP32_NORM_SCALE;
+                    square = dFloat * a * a;
+                    eps = 0.0f;
+                }
+            }
+            const float scale = a / sqrt(square + eps);
             const float groupLoss = SumSortedNegativeTargetLoss(scale, sortedStats, prefix, x2OnlyCount);
             const float groupY = groupLoss - totalComp;
             const float groupT = total + groupY;
@@ -2562,10 +2591,9 @@ private:
                     scaleX1 = stats.square1 >= stats.square2;
                     scaleX2 = !scaleX1;
                 }
-                // 2^-100 keeps FP32 products and their sums in range even for very long rows.
                 // The scaled epsilon rounds to zero. Keep epsilon on any unscaled input.
-                constexpr float scale = 0x1p-100f;
-                stats = AccumulateGenericFeatures<true>(x1Base, x2Base, scaleX1 ? scale : 1.0f, scaleX2 ? scale : 1.0f);
+                stats = AccumulateGenericFeatures<true>(x1Base, x2Base, scaleX1 ? CEL_FP32_NORM_SCALE : 1.0f,
+                                                        scaleX2 ? CEL_FP32_NORM_SCALE : 1.0f);
                 const float eps1 = scaleX1 ? 0.0f : td_->eps;
                 const float eps2 = scaleX2 ? 0.0f : td_->eps;
                 denominator = sqrt(stats.square1 + eps1) * sqrt(stats.square2 + eps2);
@@ -2624,6 +2652,12 @@ private:
             square2 += partialLocal.GetValue(2);
             x1Queue_.FreeTensor(x1Local);
             x2Queue_.FreeTensor(x2Local);
+        }
+
+        if constexpr (IsSameType<X1T, float>::value && IsSameType<X2T, float>::value) {
+            if (!(dot >= -FLT_MAX && dot <= FLT_MAX && square1 <= FLT_MAX && square2 <= FLT_MAX)) {
+                return ComputeGenericLoss(outputIndex);
+            }
         }
 
         LocalTensor<float> statsLocal = featurePartialBuf_.Get<float>();
