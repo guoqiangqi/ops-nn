@@ -111,8 +111,11 @@ void AdaptiveSlidingWindowMXBasicAPITiling::ResetTilingData()
 
 bool AdaptiveSlidingWindowMXBasicAPITiling::IsWithoutBatchTilingData() const
 {
+    // 9202 runs Blaze like 9201, so batchC == 1 also uses the without-batch path; otherwise an
+    // A-full-load tile would emit a with-batch key that has no kernel instance.
     return IsTensorApiEnabled() && inputParams_.batchC == 1UL &&
-           (compileInfo_.npuArch == Ops::Base::DAV_3510 || compileInfo_.npuArch == NpuArch::DAV_9201);
+           (compileInfo_.npuArch == Ops::Base::DAV_3510 || compileInfo_.npuArch == NpuArch::DAV_9201 ||
+            compileInfo_.npuArch == Ops::Base::DAV_9202);
 }
 
 void AdaptiveSlidingWindowMXBasicAPITiling::AdjustScaleFactorForL0CPingpong(uint32_t& scaleFactor, uint32_t step,
