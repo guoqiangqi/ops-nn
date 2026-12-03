@@ -7,6 +7,9 @@
 | <term>Ascend 950PR&950DT系列产品</term>                       |    √     |
 | <term>Atlas A3系列产品</term>      |    √     |
 | <term>Atlas A2系列产品</term>       |    √     |
+| <term>Atlas 200I/500 A2推理产品</term>    |    ×    |
+| <term>Atlas推理系列产品</term>     |    ×    |
+| <term>Atlas训练系列产品</term>    |    ×    |
 
 ## 功能说明
 
@@ -55,14 +58,14 @@
       <td>grad_x</td>
       <td>输出</td>
       <td>x的梯度。shape与x相同：[N, inH, inW, C]。</td>
-      <td>DT_FLOAT16, DT_FLOAT</td>
+      <td>DT_FLOAT16, DT_FLOAT, DT_BF16</td>
       <td>NHWC</td>
     </tr>
     <tr>
       <td>grad_offsets</td>
       <td>输出</td>
       <td>相对于输入offsets的梯度。shape与offsets相同：[N, outH, outW, deformable_groups*K_H*K_W*3]。</td>
-      <td>DT_FLOAT16, DT_FLOAT</td>
+      <td>DT_FLOAT16, DT_FLOAT, DT_BF16</td>
       <td>NHWC</td>
     </tr>
     <tr>
