@@ -150,6 +150,10 @@ public:
         if (taskBegin >= taskEnd) {
             return;
         }
+        if constexpr (REUSE) {
+            // ring 权重须在 Bootstrap 预装前备好段数（增量 band 的 M 块更少）。
+            ComputeReuseStreamTotals();
+        }
         Bootstrap();
         if constexpr (REUSE) {
             RunReuse();
@@ -236,6 +240,25 @@ public:
             d.dstShift = delta * d.b.wSub + d.mStartBase;
             d.mOffset = delta * d.b.wSub;
             d.l1H = capRows;
+        }
+    }
+
+    // 复用路径的 ring 权重记账：按与运行时一致的复用布局预统计每层段数。
+    // 增量 band 的 conv1 M 块更少，须用 ComputeReuseDesc 得到的 mTotal 计算 tileN，
+    // 否则环槽总段数与实际消费不符（过小会死等、过大则浪费预装）。须在 Bootstrap 预装前调用。
+    __aicore__ inline void ComputeReuseStreamTotals()
+    {
+        if constexpr (W1_RING || W2_RING) {
+            int groupStart = 0;
+            bool needFull = true;
+            ReuseDesc d;
+            for (int task = taskBegin; task < taskEnd; ++task) {
+                ComputeReuseDesc(task, d, groupStart, needFull);
+                const int mt = (d.mTotal != 0) ? d.mTotal : d.b.conv1MPerBand;
+                const int tn1 = (mt + (int)tiling.mMax1 - 1) / (int)tiling.mMax1;
+                w1StreamTotal += tn1 * tiling.l0bChunks1;
+                w2StreamTotal += d.b.conv2TileN * tiling.l0bChunks2;
+            }
         }
     }
 

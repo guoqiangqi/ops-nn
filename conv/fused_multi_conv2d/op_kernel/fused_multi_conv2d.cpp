@@ -125,14 +125,21 @@ extern "C" __global__ __aicore__ void fused_multi_conv2d(GM_ADDR x, GM_ADDR filt
     FC2D_OVERLAP_DISPATCH(1792, true, true)
 #undef FC2D_OVERLAP_DISPATCH
 
-    // ==== mid halo 复用路径（整宽、stride=1、hb=1 的最窄场景）====
-    // 复用现有 2*midElems 为 CAP=2*midRows 环形缓冲，稳态 band 只重算新增 mid 行；
-    // 边界 band 退回 band 相对布局后强制一次整窗重算。
-    if (TILING_KEY_IS(2048)) {
-        FusedMultiConv2d::OverlapExecutor<FusedMultiConv2d::DefaultCfg, false, false,
-                                          FusedMultiConv2dTilingData, true>
-            executor(x, filter1, bias1, filter2, bias2, dequantScale2, quantScale1, quantScale2, y, tilingData);
-        executor.Run();
-        return;
+    // ==== mid halo 复用路径（整宽、stride=1、Kh2>stride2）====
+    // 复用现有 2*midElems 为 CAP=2*midRows 环形缓冲，稳态 band 只重算新增 mid 行。
+    // 权重 landed / ring 均可：ring 时复用同时减少 conv1 的 M 块与权重重放。
+    // key = OVERLAP_BASE | ringMask | OVERLAP_REUSE。
+#define FC2D_REUSE_DISPATCH(key, w1ring, w2ring)                                                                  \
+    if (TILING_KEY_IS(key)) {                                                                                      \
+        FusedMultiConv2d::OverlapExecutor<FusedMultiConv2d::DefaultCfg, w1ring, w2ring,                            \
+                                          FusedMultiConv2dTilingData, true>                                        \
+            executor(x, filter1, bias1, filter2, bias2, dequantScale2, quantScale1, quantScale2, y, tilingData);    \
+        executor.Run();                                                                                              \
+        return;                                                                                                       \
     }
+    FC2D_REUSE_DISPATCH(2304, false, false)
+    FC2D_REUSE_DISPATCH(2816, true, false)
+    FC2D_REUSE_DISPATCH(3328, false, true)
+    FC2D_REUSE_DISPATCH(3840, true, true)
+#undef FC2D_REUSE_DISPATCH
 }
