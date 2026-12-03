@@ -92,7 +92,7 @@ else()
 
   FetchContent_Declare(
     ops-tensor
-    GIT_REPOSITORY ${OPTENSOR_GIT_URL}
+    GIT_REPOSITORY https://gitcode.com/LINxu233/ops-tensor.git
     GIT_TAG ${OPTENSOR_TAG_ID}
     GIT_PROGRESS TRUE
     SOURCE_DIR ${CANN_3RD_LIB_PATH}/ops-tensor)
