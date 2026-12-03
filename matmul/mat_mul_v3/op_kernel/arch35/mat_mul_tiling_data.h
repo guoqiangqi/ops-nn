@@ -164,6 +164,7 @@ struct BatchMatMulV3IterBatchBasicTilingData {
     uint32_t batchX3 = 1;
     uint32_t needNdDma = 0;
     L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
+    uint32_t copyGM2L1Mode = 0; // bit[1:0] A, bit[3:2] B: 0 ND2NZ, 1 MERGE_ND2NZ, 2 MOV_ALIGN
 };
 #pragma pack(pop)
 

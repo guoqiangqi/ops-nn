@@ -38,6 +38,8 @@ protected:
 
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
 
+    ge::graphStatus GetTilingDataProcess(BatchMatMulV3IterBatchBasicTilingData& tilingData) const override;
+
     MatMulV3L0C2Out GetL0C2OutFlag() const;
 
     void CheckTensorApiSupport();
