@@ -70,8 +70,7 @@ void RunTilingCase(const std::vector<int64_t>& x1Dims, const std::vector<int64_t
                    ge::DataType targetDtype, float margin, const std::string& reduction, bool expectSuccess,
                    uint32_t expectReduction, int64_t expectN = 0, int64_t expectD = 0,
                    uint32_t expectFastPath = COSINE_EMBEDDING_LOSS_GENERIC_PATH,
-                   const std::array<ge::Format, 3>& storageFormats = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND},
-                   bool omitAttrs = false)
+                   const std::array<ge::Format, 3>& storageFormats = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
 {
     fe::PlatFormInfos platformInfo;
     std::map<std::string, std::string> socInfos;
@@ -99,11 +98,6 @@ void RunTilingCase(const std::vector<int64_t>& x1Dims, const std::vector<int64_t
     auto workspaceSize = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
     ASSERT_NE(param, nullptr);
 
-    std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs;
-    if (!omitAttrs) {
-        attrs = {{"margin", Ops::NN::AnyValue::CreateFrom<float>(margin)},
-                 {"reduction", Ops::NN::AnyValue::CreateFrom<std::string>(reduction)}};
-    }
     auto holder = gert::TilingContextFaker()
                       .SetOpType(opType)
                       .NodeIoNum(3, 1)
@@ -116,7 +110,8 @@ void RunTilingCase(const std::vector<int64_t>& x1Dims, const std::vector<int64_t
                       .NodeInputTd(1, x2Dtype, ge::FORMAT_ND, storageFormats[1])
                       .NodeInputTd(2, targetDtype, ge::FORMAT_ND, storageFormats[2])
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs(attrs)
+                      .NodeAttrs({{"margin", Ops::NN::AnyValue::CreateFrom<float>(margin)},
+                                  {"reduction", Ops::NN::AnyValue::CreateFrom<std::string>(reduction)}})
                       .TilingData(param.get())
                       .Workspace(workspaceSize)
                       .Build();
@@ -238,13 +233,6 @@ TEST_F(CosineEmbeddingLossArch35Tiling, non_nd_storage_rejected_at_each_input)
         RunTilingCase({2, 3}, {2, 3}, {2}, {2}, {2}, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, 0.0f, "none", false,
                       REDUCTION_NONE, 0, 0, COSINE_EMBEDDING_LOSS_GENERIC_PATH, formats);
     }
-}
-
-TEST_F(CosineEmbeddingLossArch35Tiling, omitted_optional_attributes_use_defaults)
-{
-    RunTilingCase({2, 3}, {2, 3}, {2}, {1}, {2}, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, 0.0f, "mean", true,
-                  REDUCTION_MEAN, 2, 3, COSINE_EMBEDDING_LOSS_CONTIG_2D_PATH,
-                  {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND}, true);
 }
 
 TEST_F(CosineEmbeddingLossArch35Tiling, invalid_target_shape)

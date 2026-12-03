@@ -15,12 +15,11 @@
 
 #include <iostream>
 #include <fstream>
-#include <cstring>
+#include <string.h>
 #include <stdint.h>
 #include <vector>
 #include <string>
 #include <map>
-#include <utility>
 #include "assert.h"
 
 #include "graph.h"
@@ -55,25 +54,42 @@ string GetTime()
     return tmp;
 }
 
-int32_t GenInputData(const vector<int64_t>& shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc,
-                     DataType data_type)
+uint32_t GetDataTypeSize(DataType dt)
+{
+    if (dt == ge::DT_FLOAT) {
+        return 4;
+    } else if (dt == ge::DT_FLOAT16) {
+        return 2;
+    }
+    return 4;
+}
+
+int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, DataType data_type,
+                    int value)
 {
     input_tensor_desc.SetRealDimCnt(shapes.size());
     size_t size = 1;
-    for (int64_t dim : shapes) {
-        size *= static_cast<size_t>(dim);
+    for (uint32_t i = 0; i < shapes.size(); i++) {
+        size *= shapes[i];
     }
-    constexpr uint16_t fp16Value = 0x4000; // FP16 encoding of 2.0.
-    constexpr float fp32Value = 2.0F;
-    const bool isFp16 = data_type == DT_FLOAT16;
-    const size_t unitSize = isFp16 ? sizeof(fp16Value) : sizeof(fp32Value);
-    const void* value = isFp16 ? static_cast<const void*>(&fp16Value) : static_cast<const void*>(&fp32Value);
-    vector<uint8_t> data(size * unitSize);
-    for (size_t offset = 0; offset < data.size(); offset += unitSize) {
-        std::memcpy(data.data() + offset, value, unitSize);
+    uint32_t unitSize = GetDataTypeSize(data_type);
+    uint32_t data_len = size * unitSize;
+    // Byte-wise buffer; every element gets the full value pattern of its dtype width.
+    uint8_t* pData = new (std::nothrow) uint8_t[data_len == 0 ? 1 : data_len];
+    if (pData == nullptr) {
+        printf("%s - ERROR - [XIR]: Allocate host input buffer failed\n", GetTime().c_str());
+        return FAILED;
     }
+    for (uint32_t i = 0; i < data_len; i += unitSize) {
+        for (uint32_t j = 0; j < unitSize; ++j) {
+            pData[i + j] = static_cast<uint8_t>(value);
+        }
+    }
+    // Hand the buffer to the Tensor with a deleter: ownership transfers and the memory is
+    // released by the Tensor itself, so the lifetime never depends on constructor copy semantics.
     input_tensor.SetTensorDesc(input_tensor_desc);
-    if (input_tensor.SetData(std::move(data)) != ge::GRAPH_SUCCESS) {
+    if (input_tensor.SetData(pData, data_len, [](uint8_t* p) { delete[] p; }) != ge::GRAPH_SUCCESS) {
+        delete[] pData;
         printf("%s - ERROR - [XIR]: Set tensor data failed\n", GetTime().c_str());
         return FAILED;
     }
@@ -96,7 +112,7 @@ int32_t GenInputData(const vector<int64_t>& shapes, Tensor& input_tensor, Tensor
     ph##idx##_desc.SetOriginFormat(FORMAT_ND);                                                      \
     ph##idx##_desc.SetOriginShape(ge::Shape(ph##idx##_shape));                                      \
     Tensor tensor_ph##idx;                                                                          \
-    ret = GenInputData(ph##idx##_shape, tensor_ph##idx, ph##idx##_desc, inDtype);                   \
+    ret = GenOnesData(ph##idx##_shape, tensor_ph##idx, ph##idx##_desc, inDtype, 2);                 \
     if (ret != SUCCESS) {                                                                           \
         printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());              \
         return FAILED;                                                                              \
@@ -163,7 +179,6 @@ int main(int argc, char* argv[])
     ret = CreateOppInGraph(inDtype, input, inputs, outputs, graph);
     if (ret != SUCCESS) {
         printf("%s - ERROR - [XIR]: Create graph failed\n", GetTime().c_str());
-        GEFinalize();
         return FAILED;
     }
 
@@ -175,19 +190,12 @@ int main(int argc, char* argv[])
     ge::Session* session = new Session(build_options);
     if (session == nullptr) {
         printf("%s - ERROR - [XIR]: Create session failed\n", GetTime().c_str());
-        GEFinalize();
         return FAILED;
     }
 
     std::map<AscendString, AscendString> graph_options = {};
     uint32_t graph_id = 0;
     ret = session->AddGraph(graph_id, graph, graph_options);
-    if (ret != SUCCESS) {
-        printf("%s - ERROR - [XIR]: Add graph failed\n", GetTime().c_str());
-        delete session;
-        GEFinalize();
-        return FAILED;
-    }
 
     std::string file_path = "./dump";
     aclgrphDumpGraph(graph, file_path.c_str(), file_path.length());

@@ -60,6 +60,8 @@ constexpr int64_t LONG_FEATURE_MAX_COLUMNS = 256;
 constexpr uint64_t LONG_FEATURE_MAX_INPUT_BYTES = 64UL * 1024UL;
 namespace cel = ops::cosine_embedding_loss;
 
+bool IsSupportedDtype(ge::DataType dt) { return dt == ge::DT_FLOAT || dt == ge::DT_FLOAT16 || dt == ge::DT_INT32; }
+
 bool CheckedMul(int64_t lhs, int64_t rhs, int64_t& out)
 {
     if (lhs != 0 && rhs > std::numeric_limits<int64_t>::max() / lhs) {
@@ -174,11 +176,6 @@ ge::graphStatus GetPlatform(gert::TilingContext* context, int64_t& coreNum, uint
                                                       "AIV core num and UB size should be positive"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
-}
-
-bool IsSupportedDtype(ge::DataType dt)
-{
-    return dt == ge::DT_FLOAT || dt == ge::DT_FLOAT16 || dt == ge::DT_INT32;
 }
 
 ge::graphStatus CheckSupportedDtype(gert::TilingContext* context, const char* name, ge::DataType dtype)
@@ -380,6 +377,7 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const float* marginPtr = attrs->GetAttrPointer<float>(ATTR_MARGIN);
     const char* reductionStr = attrs->GetAttrPointer<char>(ATTR_REDUCTION);
+    OP_CHECK_NULL_WITH_CONTEXT(context, reductionStr);
     const float margin = marginPtr != nullptr ? *marginPtr : 0.0f;
     uint32_t reduction = cel::kReductionMean;
     if (!cel::ParseReduction(reductionStr, reduction)) {

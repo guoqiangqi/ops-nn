@@ -10,12 +10,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-"""Torch CPU golden for CosineEmbeddingLoss.
-
-The operator supports rank-1 through rank-8 inputs with broadcasting and uses
-EPS=1e-12. torch.nn.CosineEmbeddingLoss expects matched 1D or 2D feature inputs,
-so Torch primitives implement the operator's full broadcast contract here.
-"""
+"""Torch CPU golden for CosineEmbeddingLoss."""
 
 import math
 
@@ -40,8 +35,7 @@ def _resolve(kwargs, margin, reduction):
     if isinstance(attrs, dict):
         margin = attrs.get("margin", margin)
         reduction = attrs.get("reduction", reduction)
-    # GE stores the Float attribute at FP32 precision before any FP64 computation.
-    return float(np.float32(float(margin))), str(reduction)
+    return float(margin), str(reduction)
 
 
 def _torch_dtype(dtype):
@@ -68,34 +62,20 @@ def _output_dtype(kwargs, index, default):
     return _torch_dtype(dtype) if dtype is not None else default
 
 
-def _fp32_norm_may_overflow(a, b):
-    if a.dtype != torch.float32 or b.dtype != torch.float32 or a.numel() == 0 or b.numel() == 0:
-        return False
-    shape = torch.broadcast_shapes(a.shape, b.shape)
-    if len(shape) < 2 or shape[1] == 0:
-        return False
-    # Bound each sum of squares and the product of their rooted norms, with headroom
-    # for rounding. Inspect the original tensors, not their potentially huge broadcasts.
-    limit = math.sqrt(torch.finfo(torch.float32).max / (4 * shape[1]))
-    for tensor in (a, b):
-        low, high = torch.aminmax(tensor)
-        if not -limit <= low.item() <= high.item() <= limit:
-            return True
-    return False
-
-
 def cosine_embedding_loss_golden(
     x1, x2, target, margin=0.0, reduction="mean", **kwargs
 ):
     margin, reduction = _resolve(kwargs, margin, reduction)
+    # GE stores the Float attribute at FP32 precision before any FP64 computation.
+    margin = float(np.float32(margin))
     a = torch.as_tensor(np.asarray(x1))
     b = torch.as_tensor(np.asarray(x2))
     t = torch.as_tensor(np.asarray(target))
     compute_dtype = torch.promote_types(torch.float32, a.dtype)
     out_dtype = _output_dtype(kwargs, 0, compute_dtype)
     compute_dtype = torch.promote_types(compute_dtype, out_dtype)
-    if (a.dtype == torch.int32 and b.dtype == torch.int32) or _fp32_norm_may_overflow(a, b):
-        # Keep integer arithmetic and large finite FP32 squared norms in the CPU oracle's range.
+    if a.dtype == torch.int32 and b.dtype == torch.int32:
+        # TTK does not promote integer inputs. Keep the CPU oracle independent of FP32 kernels.
         compute_dtype = torch.float64
     chunked = _maybe_chunked_loss(a, b, t, margin, reduction, compute_dtype, out_dtype)
     if chunked is not None:
@@ -291,25 +271,24 @@ class _CosineEmbeddingLossCompose:
         self.margin, self.reduction = _resolve(kwargs, margin, reduction)
 
     def __call__(self, x1, x2, target, **kwargs):
-        compute_dtype = torch.float64 if _fp32_norm_may_overflow(x1, x2) else torch.float32
         chunked = _maybe_chunked_loss(
-            x1, x2, target, self.margin, self.reduction, compute_dtype, torch.float32
+            x1, x2, target, self.margin, self.reduction, torch.float32, torch.float32
         )
         if chunked is not None:
             return [chunked]
-        x1 = x1.to(compute_dtype)
-        x2 = x2.to(compute_dtype)
+        x1 = x1.to(torch.float32)
+        x2 = x2.to(torch.float32)
         target = target.to(torch.float32)
         x1, x2 = torch.broadcast_tensors(x1, x2)
-        dot = torch.sum(x1 * x2, dim=1)
-        s1 = torch.sum(x1 * x1, dim=1)
-        s2 = torch.sum(x2 * x2, dim=1)
+        dot = torch.sum(x1 * x2, dim=1, dtype=torch.float32)
+        s1 = torch.sum(x1 * x1, dim=1, dtype=torch.float32)
+        s2 = torch.sum(x2 * x2, dim=1, dtype=torch.float32)
         denom = torch.sqrt(s1 + EPS) * torch.sqrt(s2 + EPS)
         cos = dot / denom
         cos, target = torch.broadcast_tensors(cos, target)
         pos = 1.0 - cos
         neg = torch.maximum(
-            torch.zeros((), dtype=compute_dtype, device=cos.device),
+            torch.zeros((), dtype=torch.float32, device=cos.device),
             cos - self.margin,
         )
         loss = torch.where(
@@ -320,9 +299,9 @@ class _CosineEmbeddingLossCompose:
         if self.reduction == "none":
             return [loss.to(torch.float32)]
         if self.reduction == "sum":
-            return [loss.sum().reshape(1).to(torch.float32)]
+            return [torch.sum(loss, dtype=torch.float32).reshape(1)]
         denom_n = loss.numel() if loss.numel() > 0 else 1
-        return [(loss.sum() / denom_n).reshape(1).to(torch.float32)]
+        return [(torch.sum(loss, dtype=torch.float32) / denom_n).reshape(1)]
 
 
 class CosineEmbeddingLossKernelSpec:

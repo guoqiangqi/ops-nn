@@ -123,11 +123,14 @@ private:
     {
         uint32_t g = task / dSplits_;
         uint32_t s = task - g * dSplits_;
-        // Clamp the exclusive bounds before narrowing. The last split can extend past UINT32_MAX.
-        const uint64_t splitStart = static_cast<uint64_t>(s) * dPerSplit_;
-        const uint64_t splitEnd = splitStart + dPerSplit_;
-        const uint32_t dStart = splitStart < numD_ ? static_cast<uint32_t>(splitStart) : numD_;
-        const uint32_t dEnd = splitEnd < numD_ ? static_cast<uint32_t>(splitEnd) : numD_;
+        uint32_t dStart = s * dPerSplit_;
+        if (dStart > numD_) {
+            dStart = numD_;
+        }
+        uint32_t dEnd = dStart + dPerSplit_;
+        if (dEnd > numD_) {
+            dEnd = numD_;
+        }
 
         uint32_t n = g / numC1_;
         uint32_t c1 = g - n * numC1_;

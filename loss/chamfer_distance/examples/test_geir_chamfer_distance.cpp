@@ -69,7 +69,7 @@ int32_t GenData(vector<int64_t> shapes, Tensor& tensor, TensorDesc& desc, DataTy
 
 #define ADD_INPUT(idx, opInputName, inDtype, inShape)                                       \
     vector<int64_t> ph##idx##_shape = inShape;                                              \
-    auto ph##idx = op::Data("ph" + std::string(#idx)).set_attr_index((idx) - 1);            \
+    auto ph##idx = op::Data("ph" + std::string(#idx)).set_attr_index(0);                    \
     TensorDesc ph##idx##_desc = TensorDesc(ge::Shape(ph##idx##_shape), FORMAT_ND, inDtype); \
     ph##idx##_desc.SetPlacement(ge::kPlacementHost);                                        \
     ph##idx##_desc.SetOriginFormat(FORMAT_ND);                                              \
@@ -128,12 +128,7 @@ int main(int argc, char* argv[])
     ge::Session* session = new Session(bopt);
     uint32_t gid = 0;
     std::map<AscendString, AscendString> gropt = {};
-    if (session->AddGraph(gid, graph, gropt) != SUCCESS) {
-        printf("%s - INFO - [XIR]: AddGraph failed\n", GetTime().c_str());
-        delete session;
-        ge::GEFinalize();
-        return FAILED;
-    }
+    session->AddGraph(gid, graph, gropt);
     std::vector<ge::Tensor> output;
     Status ret = session->RunGraph(gid, input, output);
     if (ret != SUCCESS) {

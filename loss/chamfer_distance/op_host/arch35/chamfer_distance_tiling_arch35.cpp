@@ -12,7 +12,6 @@
  * \brief
  */
 #include <cstring>
-#include <limits>
 #include "error_util.h"
 #include "register/op_def_registry.h"
 #include "tiling/platform/platform_ascendc.h"
@@ -37,7 +36,6 @@ constexpr size_t DIM_COORD = 0; // 首维固定为 2(x/y 两个坐标平面)
 constexpr size_t DIM_B = 1;
 constexpr size_t DIM_N = 2;
 constexpr int64_t COORD_NUM = 2;
-constexpr int64_t MAX_POINTS = static_cast<int64_t>(std::numeric_limits<int32_t>::max()) + 1;
 
 // 被查集合每个点在 UB 里的占用: 原始 x/y(输入 dtype, fp16/bf16 在 VF 内随路转 fp32, 不另占缓冲)
 // + 距离缓冲(fp32)。归约在 VF 内用寄存器完成, 不需要与段等长的 work 缓冲。
@@ -68,26 +66,6 @@ constexpr int64_t BATCH_LANE_GUARD_REF_AIV = 56;      // 标定档 AIV 核数(�
 // 微用例; 下限不随 AIV 缩放(小 N 区间两端成本都按核内计, 与核数弱相关), 无需 per-dtype
 // 表。16 恰等于本档 VL/4 属数值巧合, 不得按 VL 推导, 换档位需重测。
 constexpr int64_t BATCH_LANE_GUARD_MIN_N = 16;
-
-ge::graphStatus CheckCapacity(const char* nodeName, const gert::Shape& storageShape, int64_t dtypeLen)
-{
-    const int64_t batch = storageShape.GetDim(DIM_B);
-    const int64_t points = storageShape.GetDim(DIM_N);
-    OP_CHECK_IF(batch < 0 || points < 0,
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, "xyz1", Ops::Base::ToString(storageShape).c_str(),
-                                                      "runtime batch and point dimensions must be non-negative"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(batch > 0 && points > MAX_POINTS,
-                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(nodeName, "xyz1", Ops::Base::ToString(storageShape).c_str(),
-                                                          "N - 1 must fit in INT32 indices for non-empty inputs"),
-                return ge::GRAPH_FAILED);
-    const int64_t maxPlaneSize = std::numeric_limits<int64_t>::max() / (COORD_NUM * dtypeLen);
-    OP_CHECK_IF(batch > 0 && points > maxPlaneSize / batch,
-                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(nodeName, "xyz1", Ops::Base::ToString(storageShape).c_str(),
-                                                          "input byte size must fit in INT64"),
-                return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
 } // namespace
 
 class ChamferDistanceTiling {
@@ -154,7 +132,7 @@ ge::graphStatus ChamferDistanceTiling::CheckInput()
                                                       Ops::Base::ToString(xyz2Shape->GetStorageShape()).c_str(),
                                                       "must be the same as xyz1 shape"),
                 return ge::GRAPH_FAILED);
-    return CheckCapacity(context_->GetNodeName(), storageShape, xyzDtypeLen_);
+    return ge::GRAPH_SUCCESS;
 }
 
 void ChamferDistanceTiling::CalCoreSplit()
