@@ -82,6 +82,17 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
         Index::KernelIndex<DTYPE_X, Index::IndexPutAdd<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
         op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
         op.Process();
+        // 8-bit integer accumulate: asc_atomic_add has no int8/uint8 overload,
+        // route to the word-CAS byte-atomic functor (mod-256 wraparound).
+    } else if constexpr (!IS_NOCON && !IS_SIMD && IS_ACCUMULATE &&
+                         (std::is_same<DTYPE_X, int8_t>::value || std::is_same<DTYPE_X, uint8_t>::value)) {
+        REGISTER_TILING_FOR_TILINGKEY(
+            "FULL_LOAD_TYPE == 0 && IS_NOCON == false && IS_SIMD == false && IS_ACCUMULATE == true",
+            Index::IndexSimtTilingData);
+        GET_TILING_DATA_WITH_STRUCT(Index::IndexSimtTilingData, tilingData, tiling);
+        Index::KernelIndex<DTYPE_X, Index::IndexPutAddByteCas<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
+        op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+        op.Process();
         // ---------------- Non-contiguous ---------------
     } else if constexpr (IS_NOCON && !IS_ACCUMULATE && !std::is_same<DTYPE_X, int4>::value) {
         REGISTER_TILING_FOR_TILINGKEY(
@@ -98,6 +109,18 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
             Index::IndexNonContinuousTilingData);
         GET_TILING_DATA_WITH_STRUCT(Index::IndexNonContinuousTilingData, tilingData, tiling);
         Index::KernelIndexNoContiguous<DTYPE_X, Index::IndexPutAdd<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
+        op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+        op.Process();
+        // 8-bit integer accumulate on the non-contiguous template: same
+        // word-CAS byte-atomic functor as the continuous path.
+    } else if constexpr (IS_NOCON && IS_ACCUMULATE &&
+                         (std::is_same<DTYPE_X, int8_t>::value || std::is_same<DTYPE_X, uint8_t>::value)) {
+        REGISTER_TILING_FOR_TILINGKEY(
+            "FULL_LOAD_TYPE == 0 && IS_NOCON == true && IS_SIMD == false && IS_ACCUMULATE == true",
+            Index::IndexNonContinuousTilingData);
+        GET_TILING_DATA_WITH_STRUCT(Index::IndexNonContinuousTilingData, tilingData, tiling);
+        Index::KernelIndexNoContiguous<DTYPE_X, Index::IndexPutAddByteCas<DTYPE_X>, DTYPE_INDICES, indexOffsetType>
+            op;
         op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
         op.Process();
         // ---------------- SIMD -------------------------
