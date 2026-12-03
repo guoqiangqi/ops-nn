@@ -220,12 +220,12 @@ aclnnStatus aclnnAddRmsNormCast(
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>输入或输出的数据类型不在支持的范围之内。</td>
+      <td>输入或输出的数据类型不在支持的范围之内；输入或输出的数据格式与 ND 排布不同（如 FRACTAL_NZ 等，Ascend 950 系列实测）被拒绝（NHWC/NCHW 等连续排布格式不受影响）；两输入数据类型不一致（如 x2 为 bfloat16 而 x1 为 float16）等参数级违例。格式拒绝行为以 Ascend 950 系列为准；A2/A3 系列算子配置标注 FormatAgnostic，非 ND 格式的拒绝行为可能不同。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
-      <td>输入和输出不符合上述参数说明及约束说明内的要求，如shape中某一维大小大于INT32最大值2147483647、shape或数据类型关系不满足约束说明等。</td>
+      <td>输入和输出不符合上述参数说明及约束说明内的要求，如shape中某一维大小大于INT32最大值2147483647、shape关系不满足约束说明等（数据类型域外、格式违例与数据类型一致性校验在执行入口以 161002 拒绝）。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_NULLPTR</td>

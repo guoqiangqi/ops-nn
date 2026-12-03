@@ -222,12 +222,12 @@ aclnnStatus aclnnAddRmsNormCast(
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>The data type of the input or output is not in the supported range.</td>
+      <td>The data type of the input or output is not in the supported range; the data format layout differs from ND (such as FRACTAL_NZ, measured on Ascend 950 series) is rejected (NHWC/NCHW and other contiguous-layout formats are not affected); the data types of the two inputs are inconsistent (for example, x2 is bfloat16 while x1 is float16); or other parameter-level violations. Format rejection behavior is based on Ascend 950 series; A2/A3 series operator configs are marked FormatAgnostic and non-ND format rejection may differ.</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
-      <td>The input and output do not meet the requirements in the preceding parameter description or Constraints, for example, a dimension in the shape is greater than the maximum INT32 value 2147483647, or the shape/data type relationships do not meet the Constraints.</td>
+      <td>The input and output do not meet the requirements in the preceding parameter description or Constraints, for example, a dimension in the shape is greater than the maximum INT32 value 2147483647, or the shape relationships do not meet the Constraints (out-of-domain data types, format violations, and data-type consistency checks are rejected with 161002 at the execution entry).</td>
     </tr>
   </tbody></table>
 
