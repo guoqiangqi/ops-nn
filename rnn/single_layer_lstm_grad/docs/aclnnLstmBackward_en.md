@@ -42,7 +42,7 @@
 | cOut | c | Cell state of each time step |
 | tanhCOut | tanhc | tanh(cell) of each time step |
 
-Multi-layer backward propagates from the last layer to the first layer. Each layer simultaneously receives its final dh/dc. The single-layer recurrence formula is given below. For the internal operator description, see [SingleLayerLstmGrad](../README.md#function).
+Multi-layer backward propagates from the last layer to the first layer. Each layer simultaneously receives its final dh/dc. The single-layer recurrence formula is given below. For the internal operator description, see [SingleLayerLstmGrad](../README_en.md#function).
 
 <details>
 <summary>Single-layer LSTM backward propagation formula</summary>
