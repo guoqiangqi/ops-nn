@@ -131,9 +131,14 @@ public:
             CopyOutY(offset * numR_, curCLen, numR_, rAlign_);
 
             if (cIdxPre != cIdx) {
+                cIdxPre = cIdx;
+            }
+
+            // gamma/beta 在本 cIdx 组最后一个 tile 用完之后再释放，避免同组后续 tile 使用已 Free 的句柄
+            bool isLastTileOfCGroup = (i + 1 == endIndex) || ((i + 1) / numN_ != cIdx);
+            if (isLastTileOfCGroup) {
                 inQueueGamma_.FreeTensor(gammaLocal);
                 inQueueBeta_.FreeTensor(betaLocal);
-                cIdxPre = cIdx;
             }
         }
     }
