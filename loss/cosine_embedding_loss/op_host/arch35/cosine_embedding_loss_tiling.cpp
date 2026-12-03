@@ -176,9 +176,14 @@ ge::graphStatus GetPlatform(gert::TilingContext* context, int64_t& coreNum, uint
     return ge::GRAPH_SUCCESS;
 }
 
+bool IsSupportedDtype(ge::DataType dt)
+{
+    return dt == ge::DT_FLOAT || dt == ge::DT_FLOAT16 || dt == ge::DT_INT32;
+}
+
 ge::graphStatus CheckSupportedDtype(gert::TilingContext* context, const char* name, ge::DataType dtype)
 {
-    OP_CHECK_IF(!cel::IsSupportedDtype(dtype),
+    OP_CHECK_IF(!IsSupportedDtype(dtype),
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), name,
                                                       ge::TypeUtils::DataTypeToSerialString(dtype).c_str(),
                                                       "dtype should be int32, float16 or float32"),

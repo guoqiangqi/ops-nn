@@ -117,7 +117,7 @@ static ge::graphStatus InferDataTypeCosineEmbeddingLoss(gert::InferDataTypeConte
         ge::DataType dtype;
     } inputs[] = {{"x1", x1Dtype}, {"x2", x2Dtype}, {"target", targetDtype}};
     for (const auto& input : inputs) {
-        OP_CHECK_IF(!cel::IsSupportedDtype(input.dtype),
+        OP_CHECK_IF(input.dtype != ge::DT_INT32 && input.dtype != ge::DT_FLOAT16 && input.dtype != ge::DT_FLOAT,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), input.name,
                                                           ge::TypeUtils::DataTypeToSerialString(input.dtype).c_str(),
                                                           "dtype should be int32, float16 or float32"),
