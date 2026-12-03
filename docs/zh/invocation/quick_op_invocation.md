@@ -419,7 +419,7 @@
 
 > 注意：操作过程中，如遇到日志提示设置环境变量，请按提示操作。
 
-1. 环境准备。在编译运行前，请先确保您的环境已安装CANN-toolkit包和编译好的算子包。
+1. 环境准备。在编译运行前，请先确保您的环境已安装CANN-toolkit包和编译好的算子包。请在运行示例的 Python 环境中用 `python3 -c "import scipy"` 确认 SciPy 可用。
 
 2. 创建调用脚本。
 
@@ -479,6 +479,7 @@
 
    # 设置工程名
    project(GE_IR_EXAMPLE)
+   set(test_geir_op_name test_geir_add_example CACHE STRING "GE example target")
 
    if(NOT "$ENV{ASCEND_OPP_PATH}" STREQUAL "")
        get_filename_component(ASCEND_PATH $ENV{ASCEND_OPP_PATH} DIRECTORY)
@@ -488,7 +489,7 @@
        set(ASCEND_PATH "/usr/local/Ascend/cann")
    endif()
 
-   set(FWK_INCLUDE_DIR "${ASCEND_PATH}/compiler/include")
+   set(FWK_INCLUDE_DIR "${ASCEND_PATH}/include")
 
    message(STATUS "ASCEND_PATH: ${ASCEND_PATH}")
 
@@ -498,16 +499,19 @@
 
    # 添加可执行文件（请替换为实际算子可执行文件）
    add_executable(${test_geir_op_name} ${files})
+   target_compile_definitions(${test_geir_op_name} PRIVATE _GLIBCXX_USE_CXX11_ABI=0)
 
-   find_library(GRAPH_LIBRARY_DIR libgraph.so "${ASCEND_PATH}/compiler/lib64/stub")
-   find_library(GE_RUNNER_LIBRARY_DIR libge_runner.so "${ASCEND_PATH}/compiler/lib64/stub")
-   find_library(GRAPH_BASE_LIBRARY_DIR libgraph_base.so "${ASCEND_PATH}/compiler/lib64")
+   find_library(GRAPH_LIBRARY_DIR libgraph.so "${ASCEND_PATH}/lib64")
+   find_library(GE_RUNNER_LIBRARY_DIR libge_runner.so "${ASCEND_PATH}/lib64")
+   find_library(GE_COMPILER_LIBRARY_DIR libge_compiler.so "${ASCEND_PATH}/lib64")
+   find_library(GRAPH_BASE_LIBRARY_DIR libgraph_base.so "${ASCEND_PATH}/lib64")
 
    # 链接所需的动态库
    target_link_libraries(${test_geir_op_name} PRIVATE
         ${GRAPH_LIBRARY_DIR}
         ${GE_RUNNER_LIBRARY_DIR}
         ${GRAPH_BASE_LIBRARY_DIR}
+        ${GE_COMPILER_LIBRARY_DIR}
    )
 
    # 设置头文件路径
@@ -516,7 +520,7 @@
         ${FWK_INCLUDE_DIR}/ge/
         ${ASCEND_PATH}/opp/built-in/op_proto/inc/
         ${CMAKE_CURRENT_SOURCE_DIR}
-        ${ASCEND_PATH}/compiler/include
+        ${ASCEND_PATH}/include
    )
     ```
 
@@ -538,7 +542,8 @@
     rm -rf build
     mkdir -p build
     cd build
-    cmake ../ -DCMAKE_CXX_COMPILER=g++ -DCMAKE_SKIP_RPATH=TRUE  # 执行构建命令
+    test_geir_op_name=${test_geir_op_name:-test_geir_add_example}
+    cmake ../ -Dtest_geir_op_name="${test_geir_op_name}" -DCMAKE_CXX_COMPILER=g++ -DCMAKE_SKIP_RPATH=TRUE  # 执行构建命令
     make
     ./${test_geir_op_name}                                     # 替换为实际算子可执行文件名
     ```
@@ -550,7 +555,7 @@
     bash run.sh
     ```
 
-    默认在当前执行路径`/build/bin`下生成可执行文件${test_geir_op_name}，运行结果如下：
+    默认在当前执行路径`/build`下生成可执行文件${test_geir_op_name}，运行结果如下：
 
     ```text
     INFO - [XIR]: Finalize ir graph session success

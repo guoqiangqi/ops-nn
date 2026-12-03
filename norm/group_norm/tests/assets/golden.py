@@ -30,13 +30,8 @@ def group_norm_golden(x, gamma, beta, *, num_groups, eps=1e-4, **kwargs):
     group_shape = (batch, num_groups)
 
     if x.size == 0:
-        if batch != 0 or channel == 0:
-            raise ValueError(
-                "empty x is supported only when N is 0 and C is greater than 0"
-            )
-        y = np.empty_like(x)
-        stats = np.empty(group_shape, dtype=output_dtype)
-        return [y, stats, stats.copy()]
+        return [np.empty_like(x), np.zeros(group_shape, dtype=output_dtype),
+                np.full(group_shape, np.nan, dtype=output_dtype)]
 
     x_fp32 = x.astype(np.float32)
     grouped = x_fp32.reshape(batch, num_groups, -1)
@@ -66,17 +61,8 @@ def aclnn_group_norm_golden(x, gamma, beta, *, num_groups, eps=1e-4, **kwargs):
     group_shape = (batch, num_groups)
 
     if x.size == 0:
-        # aclnn 空Tensor语义：meanOut 填充 0、rstdOut 填充 NaN（N=0 时输出为空）。
-        if channel == 0:
-            raise ValueError("empty x is supported only when C is greater than 0")
-        y = np.empty_like(x)
-        if batch == 0:
-            mean = np.empty(group_shape, dtype=output_dtype)
-            rstd = np.empty(group_shape, dtype=output_dtype)
-        else:
-            mean = np.zeros(group_shape, dtype=output_dtype)
-            rstd = np.full(group_shape, np.nan, dtype=output_dtype)
-        return [y, mean, rstd]
+        return [np.empty_like(x), np.zeros(group_shape, dtype=output_dtype),
+                np.full(group_shape, np.nan, dtype=output_dtype)]
 
     x_fp32 = x.astype(np.float32)
     grouped = x_fp32.reshape(batch, num_groups, -1)
@@ -88,8 +74,11 @@ def aclnn_group_norm_golden(x, gamma, beta, *, num_groups, eps=1e-4, **kwargs):
         x.shape
     )
     broadcast_shape = (1, channel) + (1,) * (x.ndim - 2)
-    y_fp32 = normalized * gamma.astype(np.float32).reshape(broadcast_shape)
-    y_fp32 += beta.astype(np.float32).reshape(broadcast_shape)
+    y_fp32 = normalized
+    if gamma is not None:
+        y_fp32 = y_fp32 * gamma.astype(np.float32).reshape(broadcast_shape)
+    if beta is not None:
+        y_fp32 += beta.astype(np.float32).reshape(broadcast_shape)
     return [
         y_fp32.astype(output_dtype),
         mean_fp32.astype(output_dtype),
@@ -106,6 +95,9 @@ def _torch_group_norm_third_party(x, gamma, beta, *, num_groups, eps=1e-4, **kwa
     gamma_t = torch.as_tensor(gamma)
     beta_t = torch.as_tensor(beta)
     batch, channel = x_t.shape[0], x_t.shape[1]
+    if x_t.numel() == 0:
+        shape = (batch, num_groups)
+        return [torch.empty_like(x_t), x_t.new_zeros(shape), x_t.new_full(shape, float("nan"))]
     grouped = x_t.to(torch.float32).reshape(batch, num_groups, -1)
     mean = grouped.mean(dim=-1)
     variance = (grouped - mean[..., None]).pow(2).mean(dim=-1)
@@ -123,8 +115,8 @@ def _aten_group_norm_third_party(x, gamma, beta, *, num_groups, eps=1e-4, **kwar
     import torch
 
     x_t = torch.as_tensor(x).to(torch.float64)
-    gamma_t = torch.as_tensor(gamma).to(torch.float64)
-    beta_t = torch.as_tensor(beta).to(torch.float64)
+    gamma_t = None if gamma is None else torch.as_tensor(gamma).to(torch.float64)
+    beta_t = None if beta is None else torch.as_tensor(beta).to(torch.float64)
     batch, channel = x_t.shape[0], x_t.shape[1]
     hxw = 1
     for dim in x_t.shape[2:]:

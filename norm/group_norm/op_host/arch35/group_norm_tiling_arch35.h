@@ -60,7 +60,8 @@ enum class GroupNormTilingKey : int64_t {
     TILINGKEY_WELFORD_PERF = 1100,
     TILINGKEY_TWOPASS_PERF = 1110,
     TILINGKEY_WELFORD_GENERALIZED = 1120,
-    TILINGKEY_TWOPASS_GENERALIZED = 1130
+    TILINGKEY_TWOPASS_GENERALIZED = 1130,
+    TILINGKEY_EMPTY = 1140
 };
 
 ge::graphStatus SetGroupNormTilingData(gert::TilingContext* context);

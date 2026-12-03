@@ -421,7 +421,7 @@ This method calls operators through graph construction based on operator GE IR (
 
 > Note: During the operation, if the log prompts you to set environment variables, follow the prompts.
 
-1. Prepare the environment. Before compiling and running, ensure that the CANN-toolkit package and the compiled operator package are installed in your environment.
+1. Prepare the environment. Before compiling and running, ensure that the CANN-toolkit package and the compiled operator package are installed in your environment. Verify that SciPy is available in the runtime Python environment with `python3 -c "import scipy"`.
 
 2. Create a call script.
 
@@ -481,6 +481,7 @@ This method calls operators through graph construction based on operator GE IR (
 
    # Set the project name
    project(GE_IR_EXAMPLE)
+   set(test_geir_op_name test_geir_add_example CACHE STRING "GE example target")
 
    if(NOT "$ENV{ASCEND_OPP_PATH}" STREQUAL "")
        get_filename_component(ASCEND_PATH $ENV{ASCEND_OPP_PATH} DIRECTORY)
@@ -490,7 +491,7 @@ This method calls operators through graph construction based on operator GE IR (
        set(ASCEND_PATH "/usr/local/Ascend/cann")
    endif()
 
-   set(FWK_INCLUDE_DIR "${ASCEND_PATH}/compiler/include")
+   set(FWK_INCLUDE_DIR "${ASCEND_PATH}/include")
 
    message(STATUS "ASCEND_PATH: ${ASCEND_PATH}")
 
@@ -500,16 +501,19 @@ This method calls operators through graph construction based on operator GE IR (
 
    # Add an executable file (replace with the actual operator executable file)
    add_executable(${test_geir_op_name} ${files})
+   target_compile_definitions(${test_geir_op_name} PRIVATE _GLIBCXX_USE_CXX11_ABI=0)
 
-   find_library(GRAPH_LIBRARY_DIR libgraph.so "${ASCEND_PATH}/compiler/lib64/stub")
-   find_library(GE_RUNNER_LIBRARY_DIR libge_runner.so "${ASCEND_PATH}/compiler/lib64/stub")
-   find_library(GRAPH_BASE_LIBRARY_DIR libgraph_base.so "${ASCEND_PATH}/compiler/lib64")
+   find_library(GRAPH_LIBRARY_DIR libgraph.so "${ASCEND_PATH}/lib64")
+   find_library(GE_RUNNER_LIBRARY_DIR libge_runner.so "${ASCEND_PATH}/lib64")
+   find_library(GE_COMPILER_LIBRARY_DIR libge_compiler.so "${ASCEND_PATH}/lib64")
+   find_library(GRAPH_BASE_LIBRARY_DIR libgraph_base.so "${ASCEND_PATH}/lib64")
 
    # Link the required dynamic library
    target_link_libraries(${test_geir_op_name} PRIVATE
         ${GRAPH_LIBRARY_DIR}
         ${GE_RUNNER_LIBRARY_DIR}
         ${GRAPH_BASE_LIBRARY_DIR}
+        ${GE_COMPILER_LIBRARY_DIR}
    )
 
    # Set the header file path
@@ -518,7 +522,7 @@ This method calls operators through graph construction based on operator GE IR (
         ${FWK_INCLUDE_DIR}/ge/
         ${ASCEND_PATH}/opp/built-in/op_proto/inc/
         ${CMAKE_CURRENT_SOURCE_DIR}
-        ${ASCEND_PATH}/compiler/include
+        ${ASCEND_PATH}/include
    )
     ```
 
@@ -540,7 +544,8 @@ This method calls operators through graph construction based on operator GE IR (
     rm -rf build
     mkdir -p build
     cd build
-    cmake ../ -DCMAKE_CXX_COMPILER=g++ -DCMAKE_SKIP_RPATH=TRUE  # Run the build command
+    test_geir_op_name=${test_geir_op_name:-test_geir_add_example}
+    cmake ../ -Dtest_geir_op_name="${test_geir_op_name}" -DCMAKE_CXX_COMPILER=g++ -DCMAKE_SKIP_RPATH=TRUE  # Run the build command
     make
     ./${test_geir_op_name}                                     # Replace with the actual operator executable file name
     ```
@@ -552,7 +557,7 @@ This method calls operators through graph construction based on operator GE IR (
     bash run.sh
     ```
 
-    By default, the executable file ${test_geir_op_name} is generated in the current execution path `/build/bin`. The running result is as follows:
+    By default, the executable file ${test_geir_op_name} is generated in the current execution path `/build`. The running result is as follows:
 
     ```text
     INFO - [XIR]: Finalize ir graph session success

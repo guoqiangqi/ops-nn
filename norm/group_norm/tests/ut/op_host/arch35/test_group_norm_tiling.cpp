@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <limits>
 #include <map>
 #include <string>
 #include <vector>
@@ -188,9 +189,13 @@ TEST_F(GroupNormTiling, SelectsTwoPassGeneralized)
     EXPECT_EQ(key, 1130);
 }
 
-TEST_F(GroupNormTiling, RejectsEmptyReduction)
+TEST_F(GroupNormTiling, FillsEmptyReductionStatistics)
 {
-    EXPECT_EQ(RunTiling({2, 16, 0, 8}, 4, ge::DT_FLOAT16, ge::DT_FLOAT16), ge::GRAPH_FAILED);
+    uint64_t key = 0;
+    uint32_t cores = 0;
+    EXPECT_EQ(RunTiling({2, 16, 0, 8}, 4, ge::DT_FLOAT16, ge::DT_FLOAT16, &key, UB_SIZE, &cores), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 1140U);
+    EXPECT_EQ(cores, 1U);
 }
 
 TEST_F(GroupNormTiling, SupportsEmptyBatch)
@@ -208,9 +213,14 @@ TEST_F(GroupNormTiling, SupportsEmptyBatch)
     EXPECT_EQ(tilingDataRealCoreNum, 0);
 }
 
-TEST_F(GroupNormTiling, RejectsEmptyChannel)
+TEST_F(GroupNormTiling, FillsEmptyChannelStatistics)
 {
-    EXPECT_EQ(RunTiling({2, 0, 8, 8}, 4, ge::DT_FLOAT, ge::DT_FLOAT), ge::GRAPH_FAILED);
+    uint64_t key = 0;
+    uint32_t cores = 0;
+    EXPECT_EQ(RunTiling({4097, 0, 8, 8}, 4, ge::DT_FLOAT, ge::DT_FLOAT, &key, UB_SIZE, &cores), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 1140U);
+    EXPECT_EQ(cores, 3U);
+    EXPECT_EQ(RunTiling({INT64_MAX, 0}, 4, ge::DT_FLOAT, ge::DT_FLOAT), ge::GRAPH_FAILED);
 }
 
 TEST_F(GroupNormTiling, RejectsMixedDtype)
@@ -226,12 +236,23 @@ TEST_F(GroupNormTiling, RejectsInvalidNumGroups)
 
 TEST_F(GroupNormTiling, RejectsNonPositiveEpsilon)
 {
-    EXPECT_EQ(
-        RunTiling({1, 16, 8, 8}, 4, ge::DT_FLOAT, ge::DT_FLOAT, nullptr, UB_SIZE, nullptr, nullptr, nullptr, 0.0F),
-        ge::GRAPH_FAILED);
-    EXPECT_EQ(
-        RunTiling({1, 16, 8, 8}, 4, ge::DT_FLOAT, ge::DT_FLOAT, nullptr, UB_SIZE, nullptr, nullptr, nullptr, -1e-4F),
-        ge::GRAPH_FAILED);
+    for (float eps : {0.0F, -0.0F, -1e-4F, -std::numeric_limits<float>::infinity(),
+                      std::numeric_limits<float>::lowest(), -std::numeric_limits<float>::denorm_min()}) {
+        EXPECT_EQ(RunTiling({1, 16, 8, 8}, 4, ge::DT_FLOAT, ge::DT_FLOAT, nullptr, UB_SIZE, nullptr, nullptr,
+                            nullptr, eps), ge::GRAPH_FAILED) << "eps = " << eps;
+    }
+}
+
+TEST_F(GroupNormTiling, RankBoundaries)
+{
+    EXPECT_EQ(RunTiling({1, 4, 1, 1, 1, 1, 1, 1}, 2, ge::DT_FLOAT, ge::DT_FLOAT), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(RunTiling({1, 4, 1, 1, 1, 1, 1, 1, 1}, 2, ge::DT_FLOAT, ge::DT_FLOAT), ge::GRAPH_FAILED);
+}
+
+TEST_F(GroupNormTiling, RejectsNaNEpsilon)
+{
+    EXPECT_EQ(RunTiling({1, 4}, 2, ge::DT_FLOAT, ge::DT_FLOAT, nullptr, UB_SIZE, nullptr, nullptr, nullptr,
+                        std::numeric_limits<float>::quiet_NaN()), ge::GRAPH_FAILED);
 }
 
 TEST_F(GroupNormTiling, RejectsRankOneInput)

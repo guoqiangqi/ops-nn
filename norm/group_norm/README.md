@@ -33,12 +33,12 @@
 
 | 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
 | :--- | :--- | :--- | :--- | :--- |
-| x | 输入 | 公式中的输入`x`，shape至少为2维，按`(N, C, *)`解释。 | FLOAT16、FLOAT | ND |
+| x | 输入 | 公式中的输入`x`，shape为2至8维，按`(N, C, *)`解释。 | FLOAT16、FLOAT | ND |
 | gamma | 输入 | 公式中的`gamma`，为长度为`C`的一维Tensor，类型与`x`相同。 | FLOAT16、FLOAT | ND |
 | beta | 输入 | 公式中的`beta`，为长度为`C`的一维Tensor，类型与`x`相同。 | FLOAT16、FLOAT | ND |
 | num_groups | 必选属性 | 通道分组数，取值为正整数，且`C`必须能被其整除。 | INT | - |
 | data_format | 可选属性 | 输入数据格式，默认值为`NCHW`，当前仅用于接口兼容。 | STRING | - |
-| eps | 可选属性 | 添加到方差上的数值稳定项，默认值为`0.0001`。 | FLOAT | - |
+| eps | 可选属性 | 添加到方差上的数值稳定项，必须大于0，默认值为`0.0001`。 | FLOAT | - |
 | is_training | 可选属性 | 是否为训练模式，默认值为`true`，当前仅用于接口兼容。 | BOOL | - |
 | y | 输出 | 公式中的输出`y`，shape和数据类型均与`x`相同。 | FLOAT16、FLOAT | ND |
 | mean | 输出 | 每组均值，shape为`(N, num_groups)`。 | FLOAT16、FLOAT | ND |
@@ -48,8 +48,8 @@
 
 - GE图模式下，所有输入和输出的数据类型必须一致。
 - Ascend 950PR&950DT系列产品：
-  - GE图模式要求`C`大于0；当`N=0`时三个输出均为空且不下发Kernel。
-  - GE图模式在`N`大于0时不支持包含零维的空Tensor，Host校验失败后不下发Kernel。
+  - `N=0` 时，三个输出均为空。
+  - `N>0` 且 `C` 或任一空间维长度为 0 时，`y` 为空。`mean` 和 `variance` 的形状均为 `(N, num_groups)`，分别填充 0 和 NaN。
 
 ## 调用说明
 
