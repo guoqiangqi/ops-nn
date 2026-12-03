@@ -94,7 +94,7 @@ English | [简体中文](./README.md)
       <td>x</td>
       <td>Input</td>
       <td>Data to be quantized, corresponding to V<sub>i</sub> and d<sub>i</sub> in the formulas.<br>When the destination type is FLOAT4_E2M1 or FLOAT4_E1M2, the last dimension of x must be an even number.</td>
-      <td>FLOAT16, BFLOAT16</td>
+      <td>FLOAT16, BFLOAT16, FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -158,6 +158,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
+ - When the data type of x is FLOAT32: the destination types support FLOAT8_E4M3FN/FLOAT8_E5M2/FLOAT4_E2M1/FLOAT4_E1M2; scale_alg takes the valid values by data type (FP8 supports 0/1, FLOAT4_E2M1 supports 0/2, FLOAT4_E1M2 supports only 0), all implemented in true fp32; when scale_alg=2, the block scaling factor is calculated in FP32 precision.
  - The shape constraints on x, mxscale1, and mxscale2 are as follows:
     - The number of dimensions of x should be greater than or equal to 2.
     - rank(mxscale1) = rank(x) + 1.
