@@ -9,9 +9,12 @@
  */
 
 #include "gtest/gtest.h"
-#include "op_host/op_api/aclnn_gru.h"
+#include "op_api/aclnn_gru.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
+#include "opdev/platform.h"
+
+using namespace op;
 
 class GruApiTest : public testing::Test {
 protected:
@@ -24,6 +27,8 @@ protected:
 // 正例1: 单层单向FP16训练模式，无偏置，无hx，batch_first=false
 TEST_F(GruApiTest, case_single_layer_unidirectional_fp16_train_no_bias)
 {
+    // 平台版本：宿主 UT 无设备上下文，l0op::Gru 门禁（910B/910_93/RegBase）需要 950 身份
+    SocVersionManager versionManager(SocVersion::ASCEND950);
     int64_t T = 2;
     int64_t B = 3;
     int64_t I = 4;
@@ -47,8 +52,8 @@ TEST_F(GruApiTest, case_single_layer_unidirectional_fp16_train_no_bias)
     auto hnOut = TensorListDesc(ldScale, TensorDesc({T, B, H}, ACL_FLOAT16, ACL_FORMAT_ND));
     auto hOut = TensorListDesc(ldScale, TensorDesc({T, B, H}, ACL_FLOAT16, ACL_FORMAT_ND));
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr),
-                        OUTPUT(output, hy, rOut, zOut, nOut, hnOut, hOut), false, numLayers, 0.0, true, false, false);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr, false, numLayers, 0.0, true, false, false),
+                        OUTPUT(output, hy, rOut, zOut, nOut, hnOut, hOut));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -58,6 +63,8 @@ TEST_F(GruApiTest, case_single_layer_unidirectional_fp16_train_no_bias)
 // 正例2: 单层单向FP32训练模式，有偏置，有hx
 TEST_F(GruApiTest, case_single_layer_unidirectional_fp32_train_with_bias_hx)
 {
+    // 平台版本：宿主 UT 无设备上下文，l0op::Gru 门禁（910B/910_93/RegBase）需要 950 身份
+    SocVersionManager versionManager(SocVersion::ASCEND950);
     int64_t T = 3;
     int64_t B = 2;
     int64_t I = 8;
@@ -85,8 +92,8 @@ TEST_F(GruApiTest, case_single_layer_unidirectional_fp32_train_with_bias_hx)
     auto hnOut = TensorListDesc(ldScale, TensorDesc({T, B, H}, ACL_FLOAT, ACL_FORMAT_ND));
     auto hOut = TensorListDesc(ldScale, TensorDesc({T, B, H}, ACL_FLOAT, ACL_FORMAT_ND));
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, hx, nullptr), OUTPUT(output, hy, rOut, zOut, nOut, hnOut, hOut),
-                        true, numLayers, 0.0, true, false, false);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, hx, nullptr, true, numLayers, 0.0, true, false, false),
+                        OUTPUT(output, hy, rOut, zOut, nOut, hnOut, hOut));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -96,6 +103,8 @@ TEST_F(GruApiTest, case_single_layer_unidirectional_fp32_train_with_bias_hx)
 // 正例3: 单层单向FP16推理模式，无偏置，无hx
 TEST_F(GruApiTest, case_single_layer_unidirectional_fp16_inference)
 {
+    // 平台版本：宿主 UT 无设备上下文，l0op::Gru 门禁（910B/910_93/RegBase）需要 950 身份
+    SocVersionManager versionManager(SocVersion::ASCEND950);
     int64_t T = 2;
     int64_t B = 3;
     int64_t I = 4;
@@ -113,9 +122,8 @@ TEST_F(GruApiTest, case_single_layer_unidirectional_fp16_inference)
     auto output = TensorDesc({T, B, dScale * H}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto hy = TensorDesc({ldScale, B, H}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr),
-                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr), false, numLayers, 0.0, false,
-                        false, false);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr, false, numLayers, 0.0, false, false, false),
+                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -125,6 +133,8 @@ TEST_F(GruApiTest, case_single_layer_unidirectional_fp16_inference)
 // 正例4: 双层双向FP16训练模式，有偏置，有hx，batch_first=true
 TEST_F(GruApiTest, case_double_layer_bidirectional_fp16_train_batch_first)
 {
+    // 平台版本：宿主 UT 无设备上下文，l0op::Gru 门禁（910B/910_93/RegBase）需要 950 身份
+    SocVersionManager versionManager(SocVersion::ASCEND950);
     int64_t T = 4;
     int64_t B = 3;
     int64_t I = 8;
@@ -166,8 +176,8 @@ TEST_F(GruApiTest, case_double_layer_bidirectional_fp16_train_batch_first)
     auto hnOut = TensorListDesc(ldScale, TensorDesc({T, B, H}, ACL_FLOAT16, ACL_FORMAT_ND));
     auto hOut = TensorListDesc(ldScale, TensorDesc({T, B, H}, ACL_FLOAT16, ACL_FORMAT_ND));
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, hx, nullptr), OUTPUT(output, hy, rOut, zOut, nOut, hnOut, hOut),
-                        true, numLayers, 0.0, true, true, true);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, hx, nullptr, true, numLayers, 0.0, true, true, true),
+                        OUTPUT(output, hy, rOut, zOut, nOut, hnOut, hOut));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -177,6 +187,8 @@ TEST_F(GruApiTest, case_double_layer_bidirectional_fp16_train_batch_first)
 // 正例5: 单层单向FP32推理模式，有偏置，无hx
 TEST_F(GruApiTest, case_single_layer_unidirectional_fp32_inference_with_bias)
 {
+    // 平台版本：宿主 UT 无设备上下文，l0op::Gru 门禁（910B/910_93/RegBase）需要 950 身份
+    SocVersionManager versionManager(SocVersion::ASCEND950);
     int64_t T = 2;
     int64_t B = 4;
     int64_t I = 6;
@@ -196,9 +208,8 @@ TEST_F(GruApiTest, case_single_layer_unidirectional_fp32_inference_with_bias)
     auto output = TensorDesc({T, B, dScale * H}, ACL_FLOAT, ACL_FORMAT_ND);
     auto hy = TensorDesc({ldScale, B, H}, ACL_FLOAT, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr),
-                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr), true, numLayers, 0.0, false,
-                        false, false);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr, true, numLayers, 0.0, false, false, false),
+                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -208,6 +219,8 @@ TEST_F(GruApiTest, case_single_layer_unidirectional_fp32_inference_with_bias)
 // 正例6: 单层单向FP16训练模式，无偏置，有hx
 TEST_F(GruApiTest, case_single_layer_unidirectional_fp16_train_with_hx_no_bias)
 {
+    // 平台版本：宿主 UT 无设备上下文，l0op::Gru 门禁（910B/910_93/RegBase）需要 950 身份
+    SocVersionManager versionManager(SocVersion::ASCEND950);
     int64_t T = 3;
     int64_t B = 2;
     int64_t I = 8;
@@ -233,8 +246,8 @@ TEST_F(GruApiTest, case_single_layer_unidirectional_fp16_train_with_hx_no_bias)
     auto hnOut = TensorListDesc(ldScale, TensorDesc({T, B, H}, ACL_FLOAT16, ACL_FORMAT_ND));
     auto hOut = TensorListDesc(ldScale, TensorDesc({T, B, H}, ACL_FLOAT16, ACL_FORMAT_ND));
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, hx, nullptr), OUTPUT(output, hy, rOut, zOut, nOut, hnOut, hOut),
-                        false, numLayers, 0.0, true, false, false);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, hx, nullptr, false, numLayers, 0.0, true, false, false),
+                        OUTPUT(output, hy, rOut, zOut, nOut, hnOut, hOut));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -262,9 +275,8 @@ TEST_F(GruApiTest, case_null_input)
     auto output = TensorDesc({T, B, dScale * H}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto hy = TensorDesc({ldScale, B, H}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(nullptr, params, nullptr, nullptr),
-                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr), false, numLayers, 0.0, false,
-                        false, false);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(nullptr, params, nullptr, nullptr, false, numLayers, 0.0, false, false, false),
+                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -287,9 +299,8 @@ TEST_F(GruApiTest, case_null_params)
     auto output = TensorDesc({T, B, dScale * H}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto hy = TensorDesc({ldScale, B, H}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, nullptr, nullptr, nullptr),
-                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr), false, numLayers, 0.0, false,
-                        false, false);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, nullptr, nullptr, nullptr, false, numLayers, 0.0, false, false, false),
+                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -314,9 +325,8 @@ TEST_F(GruApiTest, case_null_output)
 
     auto hy = TensorDesc({ldScale, B, H}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr),
-                        OUTPUT(nullptr, hy, nullptr, nullptr, nullptr, nullptr, nullptr), false, numLayers, 0.0, false,
-                        false, false);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr, false, numLayers, 0.0, false, false, false),
+                        OUTPUT(nullptr, hy, nullptr, nullptr, nullptr, nullptr, nullptr));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -341,9 +351,8 @@ TEST_F(GruApiTest, case_null_hy)
 
     auto output = TensorDesc({T, B, dScale * H}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr),
-                        OUTPUT(output, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr), false, numLayers, 0.0,
-                        false, false, false);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr, false, numLayers, 0.0, false, false, false),
+                        OUTPUT(output, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -370,9 +379,8 @@ TEST_F(GruApiTest, case_train_null_rout)
     auto output = TensorDesc({T, B, dScale * H}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto hy = TensorDesc({ldScale, B, H}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr),
-                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr), false, numLayers, 0.0, true,
-                        false, false);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr, false, numLayers, 0.0, true, false, false),
+                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -399,9 +407,8 @@ TEST_F(GruApiTest, case_invalid_input_dim)
     auto output = TensorDesc({T, B, dScale * H}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto hy = TensorDesc({ldScale, B, H}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr),
-                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr), false, numLayers, 0.0, false,
-                        false, false);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr, false, numLayers, 0.0, false, false, false),
+                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -428,9 +435,8 @@ TEST_F(GruApiTest, case_params_count_mismatch)
     auto output = TensorDesc({T, B, dScale * H}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto hy = TensorDesc({ldScale, B, H}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr),
-                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr), false, numLayers, 0.0, false,
-                        false, false);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr, false, numLayers, 0.0, false, false, false),
+                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -458,9 +464,8 @@ TEST_F(GruApiTest, case_output_shape_mismatch)
     auto output = TensorDesc({T, B, H + 1}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto hy = TensorDesc({ldScale, B, H}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr),
-                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr), false, numLayers, 0.0, false,
-                        false, false);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr, false, numLayers, 0.0, false, false, false),
+                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -487,9 +492,8 @@ TEST_F(GruApiTest, case_t0_invalid_batch_first)
     auto output = TensorDesc({B, T, dScale * H}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto hy = TensorDesc({ldScale, B, H}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr),
-                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr), false, numLayers, 0.0, false,
-                        false, true);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr, false, numLayers, 0.0, false, false, true),
+                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -516,9 +520,8 @@ TEST_F(GruApiTest, case_t0_invalid_non_batch_first)
     auto output = TensorDesc({T, B, dScale * H}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto hy = TensorDesc({ldScale, B, H}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr),
-                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr), false, numLayers, 0.0, false,
-                        false, false);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr, false, numLayers, 0.0, false, false, false),
+                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -546,9 +549,8 @@ TEST_F(GruApiTest, case_packed_t0_invalid)
     auto output = TensorDesc({0, dScale * H}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto hy = TensorDesc({ldScale, B, H}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, hx, batchSizes),
-                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr), false, numLayers, 0.0, false,
-                        false, false);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, hx, batchSizes, false, numLayers, 0.0, false, false, false),
+                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -575,9 +577,8 @@ TEST_F(GruApiTest, case_i0_legal_batch_first)
     auto output = TensorDesc({B, T, dScale * H}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto hy = TensorDesc({ldScale, B, H}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr),
-                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr), false, numLayers, 0.0, false,
-                        false, true);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr, false, numLayers, 0.0, false, false, true),
+                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -604,9 +605,8 @@ TEST_F(GruApiTest, case_i0_legal_non_batch_first)
     auto output = TensorDesc({T, B, dScale * H}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto hy = TensorDesc({ldScale, B, H}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr),
-                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr), false, numLayers, 0.0, false,
-                        false, false);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr, false, numLayers, 0.0, false, false, false),
+                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -633,9 +633,8 @@ TEST_F(GruApiTest, case_b0_legal)
     auto output = TensorDesc({T, B, dScale * H}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto hy = TensorDesc({ldScale, B, H}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr),
-                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr), false, numLayers, 0.0, false,
-                        false, false);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr, false, numLayers, 0.0, false, false, false),
+                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -663,9 +662,8 @@ TEST_F(GruApiTest, case_packed_i0_legal)
     auto output = TensorDesc({6, dScale * H}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto hy = TensorDesc({ldScale, B, H}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, hx, batchSizes),
-                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr), false, numLayers, 0.0, false,
-                        false, false);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, hx, batchSizes, false, numLayers, 0.0, false, false, false),
+                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -696,9 +694,8 @@ TEST_F(GruApiTest, case_i0_with_bias_hx_non_batch_first)
     auto output = TensorDesc({T, B, dScale * H}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto hy = TensorDesc({ldScale, B, H}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, hx, nullptr),
-                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr), true, numLayers, 0.0, false,
-                        false, false);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, hx, nullptr, true, numLayers, 0.0, false, false, false),
+                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -728,9 +725,8 @@ TEST_F(GruApiTest, case_packed_i0_with_bias_hx)
     auto output = TensorDesc({6, dScale * H}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto hy = TensorDesc({ldScale, B, H}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, hx, batchSizes),
-                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr), true, numLayers, 0.0, false,
-                        false, false);
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, hx, batchSizes, true, numLayers, 0.0, false, false, false),
+                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr));
 
     uint64_t workspaceSize = 0;
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
