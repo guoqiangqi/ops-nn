@@ -352,29 +352,34 @@ private:
 // the chain options of the ut graph, the flags map the variants of the legacy pattern0-6
 struct QuantChainOptions {
     std::string cubeType = "Conv2D";
-    bool withWeightQuant = true;         // the cube input1 is an AscendWeightQuant
-    bool weightQuantIsSub = false;       // the cube input1 is a Sub wrapper
-    bool withPad = false;                // AscendQuant -> Pad -> cube (pattern2/3)
-    bool withSplit = false;              // AscendQuant -> Split -> 2 cubes (pattern4/5)
-    bool withBiasAdd = false;            // the cube output goes to a BiasAdd (pattern1/3/6)
-    bool biasAddIsAdd = false;           // the bias add node is an Add (pattern6)
-    bool withConcat = false;             // the split branch outputs go to a ConcatV2
-    bool withCastBias = false;           // the bias is wrapped by a Cast
-    bool withDirectBias = false;         // the cube third input is the bias directly (case2)
-    bool withDequant = true;             // the chain tail has an AscendDequant
-    bool quantIsData = false;            // the cube input0 is a plain Data (no AscendQuant)
-    bool weightQuantInputIsData = false; // the AscendWeightQuant inputs are Data nodes
-    bool withCubeWeightInput = true;     // the cube input1 is connected
-    bool biasAddOnlyCubeInput = false;   // the BiasAdd has only the cube input
-    bool biasOnFirstInput = false;       // the cube is the second input of the BiasAdd
-    bool quantOnSplitDimSlot = false;    // the AscendQuant feeds the split_dim slot (slot 0) of
-                                         // the Split: the legacy lenient input matching form
-    bool biasAddViaConcat = false;       // the single-cube BiasAdd feeds a Concat then the Dequant
-                                         // (a form NO legacy pattern accepted, the tightened anchor must skip)
-    bool singleCubeConcat = false;       // the single cube output feeds a Concat then the Dequant
-                                         // (not a legacy pattern6 form either)
-    bool biasDtypeIsInt32 = false;       // the bias const is int32 already: no fp32->int32 conversion
-    bool weightConstViaIdentity = false; // the weight const feeds the WeightQuant through an Identity
+    bool withWeightQuant = true;                  // the cube input1 is an AscendWeightQuant
+    bool weightQuantIsSub = false;                // the cube input1 is a Sub wrapper
+    bool withPad = false;                         // AscendQuant -> Pad -> cube (pattern2/3)
+    bool withSplit = false;                       // AscendQuant -> Split -> 2 cubes (pattern4/5)
+    bool withBiasAdd = false;                     // the cube output goes to a BiasAdd (pattern1/3/6)
+    bool biasAddIsAdd = false;                    // the bias add node is an Add (pattern6)
+    bool withConcat = false;                      // the split branch outputs go to a ConcatV2
+    bool withCastBias = false;                    // the bias is wrapped by a Cast
+    bool withDirectBias = false;                  // the cube third input is the bias directly (case2)
+    bool withDequant = true;                      // the chain tail has an AscendDequant
+    bool quantIsData = false;                     // the cube input0 is a plain Data (no AscendQuant)
+    bool weightQuantInputIsData = false;          // the AscendWeightQuant inputs are Data nodes
+    bool withCubeWeightInput = true;              // the cube input1 is connected
+    bool biasAddOnlyCubeInput = false;            // the BiasAdd has only the cube input
+    bool biasOnFirstInput = false;                // the cube is the second input of the BiasAdd
+    bool quantOnSplitDimSlot = false;             // the AscendQuant feeds the split_dim slot (slot 0) of
+                                                  // the Split: the legacy lenient input matching form
+    bool splitWeightNotQuant = false;             // all the split branch weights are plain consts (no
+                                                  // AscendWeightQuant/Sub on any branch): the L1 gate
+                                                  // must reject the whole chain
+    bool splitSecondBranchWeightNotQuant = false; // only cube2's weight is a plain const: the
+                                                  // L2 per branch skip fuses cube1 and keeps cube2
+    bool biasAddViaConcat = false;                // the single-cube BiasAdd feeds a Concat then the Dequant
+                                                  // (a form NO legacy pattern accepted, the tightened anchor must skip)
+    bool singleCubeConcat = false;                // the single cube output feeds a Concat then the Dequant
+                                                  // (not a legacy pattern6 form either)
+    bool biasDtypeIsInt32 = false;                // the bias const is int32 already: no fp32->int32 conversion
+    bool weightConstViaIdentity = false;          // the weight const feeds the WeightQuant through an Identity
 };
 
 std::shared_ptr<Graph> BuildQuantChain(TfMergeQuantTestGraph& tg, const QuantChainOptions& opt)
@@ -620,8 +625,19 @@ std::shared_ptr<Graph> BuildQuantChain(TfMergeQuantTestGraph& tg, const QuantCha
     tg.Connect("split", kSplitOutPort1, "cube2", kCubeFmapPort);
     tg.SetInDesc("cube1", kCubeFmapPort, DT_INT8, FORMAT_NCHW, fmapDims);
     tg.SetInDesc("cube2", kCubeFmapPort, DT_INT8, FORMAT_NCHW, fmapDims);
-    buildCubeWeightQuant("cube1");
-    buildCubeWeightQuant("cube2");
+    // the branch weight builder: the plainWeight variants feed a plain const to the cube filter
+    // slot directly (no AscendWeightQuant/Sub wrapper) for the weight validation cases
+    auto buildSplitBranchWeight = [&](const std::string& cubeName, bool plainWeight) {
+        if (plainWeight) {
+            std::vector<uint8_t> plainData(2 * 16 * 4, 1U);
+            tg.CreateConst("weight_plain_" + cubeName, filterDims, DT_FLOAT, plainData);
+            tg.Connect(("weight_plain_" + cubeName).c_str(), kOutPort, cubeName.c_str(), kCubeFilterPort);
+            return;
+        }
+        buildCubeWeightQuant(cubeName);
+    };
+    buildSplitBranchWeight("cube1", opt.splitWeightNotQuant);
+    buildSplitBranchWeight("cube2", opt.splitWeightNotQuant || opt.splitSecondBranchWeightNotQuant);
     tg.SetInDesc("cube1", kCubeFilterPort, DT_FLOAT, FORMAT_NCHW, filterDims);
     tg.SetInDesc("cube2", kCubeFilterPort, DT_FLOAT, FORMAT_NCHW, filterDims);
     tg.SetOutDesc("cube1", kOutPort, DT_INT32, FORMAT_NCHW, {1, 2, 8, 8});
@@ -1111,6 +1127,46 @@ TEST_F(TfMergeWeightQuantFusionPassTest, SplitQuantOnDimSlotFusedSuccess)
     EXPECT_EQ(PeerInType(graph, "cube2", kCubeFmapPort), "Split");
     EXPECT_EQ(PeerInType(graph, "concat", kConcatInPort0), "Conv2D");
     EXPECT_EQ(PeerInType(graph, "concat", kConcatInPort1), "Conv2D");
+}
+
+// L1: the split chain whose cube weight inputs are all plain consts (no AscendWeightQuant/Sub on
+// any branch) never matched the legacy pattern (the PATN_WEIGHTQUANT role is typed), the Run
+// weight gate must reject it and no format mutation may happen
+TEST_F(TfMergeWeightQuantFusionPassTest, SplitWeightNotQuantNotChanged)
+{
+    TfMergeQuantTestGraph tg("split_plain_weight");
+    QuantChainOptions opt;
+    opt.withSplit = true;
+    opt.withConcat = true;
+    opt.splitWeightNotQuant = true;
+    auto graph = BuildQuantChain(tg, opt);
+    ASSERT_NE(graph, nullptr);
+    EXPECT_EQ(RunTfMergeWeightQuantPass(graph), GRAPH_NOT_CHANGED);
+    // no format mutation on any branch weight input
+    EXPECT_NE(GetInputFormat(graph, "cube1", kCubeFilterPort), FORMAT_HWCN);
+    EXPECT_NE(GetInputFormat(graph, "cube2", kCubeFilterPort), FORMAT_HWCN);
+}
+
+// L2: the split chain where only the sibling cube2 carries a plain const weight: the triggering
+// cube1 is fused, the mistyped sibling branch is skipped instead of failing the whole pass (the
+// legacy at(1) hard fail killed the fusion of the valid siblings too)
+TEST_F(TfMergeWeightQuantFusionPassTest, SplitSiblingWeightNotQuantSuccess)
+{
+    TfMergeQuantTestGraph tg("split_sibling_plain");
+    QuantChainOptions opt;
+    opt.withSplit = true;
+    opt.withConcat = true;
+    opt.splitSecondBranchWeightNotQuant = true;
+    auto graph = BuildQuantChain(tg, opt);
+    ASSERT_NE(graph, nullptr);
+    EXPECT_EQ(RunTfMergeWeightQuantPass(graph), SUCCESS);
+    // the valid branch keeps its AscendWeightQuant (the AWQ branch only updates the descs)
+    EXPECT_EQ(CountByType(graph, "AscendWeightQuant"), 1);
+    EXPECT_EQ(PeerInType(graph, "cube1", kCubeFilterPort), "AscendWeightQuant");
+    EXPECT_EQ(PeerInName(graph, "cube1", kCubeFilterPort), "awq_cube1");
+    // the mistyped sibling branch is untouched: the plain const keeps feeding cube2
+    EXPECT_EQ(PeerInType(graph, "cube2", kCubeFilterPort), "Const");
+    EXPECT_EQ(PeerInName(graph, "cube2", kCubeFilterPort), "weight_plain_cube2");
 }
 
 // ========================== the coverage gap supplement cases ==========================

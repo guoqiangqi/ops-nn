@@ -467,6 +467,13 @@ ge::Status MergeWeight(ge::Graph& graph, const ge::GNodePtr& cubeNode, const ge:
 
     // AscendWeightQuant branch: update the format of the weight/offset const, the weight quant and
     // the cube filter desc, no edge change (equals the legacy behavior)
+    // defense in depth: the callers validate the weight quant typing, an unexpected node type
+    // here would be treated as an AscendWeightQuant and corrupt the traced const formats
+    if (NodeType(*weightQuantNode) != kOpTypeAscendWeightQuant) {
+        OPS_LOG_E(kPassName, "Weight quant node[%s, %s] is neither an AscendWeightQuant nor a Sub.",
+                  NodeName(*weightQuantNode).c_str(), NodeType(*weightQuantNode).c_str());
+        return ge::GRAPH_FAILED;
+    }
     OPS_LOG_D(kPassName, "Start to merge weight (AscendWeightQuant branch).");
     if (weightQuantNode->GetInputsSize() < kWeightQuantMinInputSize) {
         OPS_LOG_E(kPassName, "The number of input nodes for weight quant [%s] should be greater than 2.",
@@ -914,10 +921,15 @@ ge::Status ProcessSplitBranch(ge::Graph& graph, const ge::GNodePtr& splitNode, g
     // the fusion report (see fixpipe_fusion_report_utils.h)
     std::vector<ge::GNodePtr> absorbedNodes;
     for (const auto& branch : branches) {
-        // deal with the weight quant node of each cube
-        if (branch.weightQuantNode == nullptr) {
-            OPS_LOG_E(kPassName, "Get sub node failed.");
-            return ge::GRAPH_FAILED;
+        // the triggering cube is weight-quant validated by the Run detection, the sibling
+        // branches are not: skip the branch whose weight input is missing or not an
+        // AscendWeightQuant/Sub instead of failing the whole pass (the legacy at(1) hard
+        // fail killed the fusion of the valid siblings too, a sanctioned deviation)
+        if (branch.weightQuantNode == nullptr || !IsWeightQuantType(NodeType(*branch.weightQuantNode))) {
+            OPS_LOG_D(kPassName,
+                      "Weight input of branch conv[%s] is missing or not an AscendWeightQuant or Sub, skip the branch.",
+                      NodeName(*branch.convNode).c_str());
+            continue;
         }
         if (MergeWeight(graph, branch.convNode, branch.weightQuantNode, absorbedNodes) != ge::SUCCESS) {
             OPS_LOG_E(kPassName, "MergeWeight failed, conv %s, weight quant node %s",
@@ -1005,6 +1017,15 @@ ge::Status TfMergeWeightQuantFusionPass::Run(ge::GraphPtr& graph, ge::CustomPass
             if (!HasQuantInputProducer(in0)) {
                 OPS_LOG_D(kPassName, "Split node[%s] has no AscendQuant input producer, skip cube node[%s, %s].",
                           NodeName(*in0).c_str(), NodeName(*cubeNode).c_str(), cubeType.c_str());
+                continue;
+            }
+            // equals the legacy pattern engine guarantee: the PATN_WEIGHTQUANT role (typed
+            // AscendWeightQuant/Sub) matched on the triggering cube, so its weight input is
+            // validated here like the direct/pad branches do
+            auto weightQuantNode = GetInputNode(*cubeNode, kCubeWeightInputIdx);
+            if (weightQuantNode == nullptr || !IsWeightQuantType(NodeType(*weightQuantNode))) {
+                OPS_LOG_D(kPassName, "Weight input of cube node[%s, %s] is not an AscendWeightQuant or Sub, skip.",
+                          NodeName(*cubeNode).c_str(), cubeType.c_str());
                 continue;
             }
             if (!MatchSplitChainOutput(cubeNode)) {
