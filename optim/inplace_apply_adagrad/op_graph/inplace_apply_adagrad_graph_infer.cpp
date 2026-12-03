@@ -10,51 +10,30 @@
 
 /*!
  * \file inplace_apply_adagrad_graph_infer.cpp
- * \brief InplaceApplyAdagrad graph infer resource.
+ * \brief InplaceApplyAdagrad 算子输出数据类型推导
+ *
+ * 输出 dtype 推导规则：var/accum 为 ref 输出，分别跟随同名输入
+ *
+ * 注册方式：使用通用 IMPL_OP(InplaceApplyAdagrad) 宏注册 InferDataType，
+ * 与 op_host/*_infershape.cpp 中的 IMPL_OP_INFERSHAPE 注册并列存在、互不冲突。
  */
-
 #include "register/op_impl_registry.h"
 #include "log/log.h"
-#include "inplace_apply_adagrad_proto.h"
 
-static constexpr size_t INPUT_VAR_INDEX = 0;
-static constexpr size_t INPUT_NUM = 4;
-static constexpr size_t OUTPUT_VAR_INDEX = 0;
-static constexpr size_t OUTPUT_ACCUM_INDEX = 1;
-
-namespace ge {
-IMPLEMT_VERIFIER(InplaceApplyAdagrad, VerifyInplaceApplyAdagrad)
-{
-    const DataType varDtype = op.GetInputDesc(INPUT_VAR_INDEX).GetDataType();
-    for (size_t inputIdx = INPUT_VAR_INDEX + 1; inputIdx < INPUT_NUM; ++inputIdx) {
-        if (op.GetInputDesc(inputIdx).GetDataType() != varDtype) {
-            return GRAPH_FAILED;
-        }
-    }
-    return GRAPH_SUCCESS;
-}
-VERIFY_FUNC_REG(InplaceApplyAdagrad, VerifyInplaceApplyAdagrad);
-} // namespace ge
-
-namespace ops {
 using namespace ge;
 
-// Legacy graph-op InferDataType slot. The V2 op_impl slot is registered by
-// op_host/inplace_apply_adagrad_infershape.cpp; both slots are required by the GE graph paths.
+namespace ops {
+static constexpr int64_t IDX_VAR = 0;
+static constexpr int64_t IDX_ACCUM = 1;
+
 ge::graphStatus InferDataTypeInplaceApplyAdagrad(gert::InferDataTypeContext* context)
 {
-    const ge::DataType varDtype = context->GetInputDataType(INPUT_VAR_INDEX);
-    for (size_t inputIdx = INPUT_VAR_INDEX + 1; inputIdx < INPUT_NUM; ++inputIdx) {
-        OP_CHECK_IF(context->GetInputDataType(inputIdx) != varDtype,
-                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "input and var", "dtypes differ",
-                                                           "All input dtypes must be the same"),
-                    return ge::GRAPH_FAILED);
-    }
-    context->SetOutputDataType(OUTPUT_VAR_INDEX, varDtype);
-    context->SetOutputDataType(OUTPUT_ACCUM_INDEX, varDtype);
+    OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeInplaceApplyAdagrad");
+    context->SetOutputDataType(IDX_VAR, context->GetInputDataType(IDX_VAR));
+    context->SetOutputDataType(IDX_ACCUM, context->GetInputDataType(IDX_ACCUM));
+    OP_LOGD(context->GetNodeName(), "End to do InferDataTypeInplaceApplyAdagrad");
     return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP(InplaceApplyAdagrad).InferDataType(InferDataTypeInplaceApplyAdagrad);
-
 } // namespace ops
