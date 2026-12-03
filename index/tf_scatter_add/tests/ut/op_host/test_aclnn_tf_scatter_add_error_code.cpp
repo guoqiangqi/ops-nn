@@ -135,7 +135,7 @@ TEST_F(l2_tf_scatter_add_error_code_test, dtype_mismatch_reports_ez0021)
     ExpectErrorCode("EZ0021", {"updates, varRef", "FLOAT16", "FLOAT", "must have the same dtype"});
 }
 
-// 2. CheckShapeForScatterAdd: varRef.shape[0] == 0 but indices is not empty -> EZ0010
+// 2. CheckEmptyTensor: varRef is empty but indices is not empty -> EZ0010
 TEST_F(l2_tf_scatter_add_error_code_test, empty_var_first_dim_reports_ez0010)
 {
     auto varRefDesc = TensorDesc({0, 3}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -146,7 +146,7 @@ TEST_F(l2_tf_scatter_add_error_code_test, empty_var_first_dim_reports_ez0010)
     ClearErrorMessages();
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
-    ExpectErrorCode("EZ0010", {"varRef, indices", "[0, 3]", "[2]", "when varRef.shape[0] is 0"});
+    ExpectErrorCode("EZ0010", {"varRef, indices", "[0, 3]", "[2]", "indices must be empty when varRef is empty"});
 }
 
 // 3. CheckShapeForScatterAdd: updates rank relation mismatch -> EZ0013
