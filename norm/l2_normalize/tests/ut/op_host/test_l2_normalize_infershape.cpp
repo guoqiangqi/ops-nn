@@ -73,8 +73,8 @@ int GetEZCodeCount()
     return static_cast<int>(g_ezCodes.size());
 }
 
-ge::graphStatus RunInferShape(gert::Shape& inputShape, gert::Shape& outputShape, ge::Format inputFormat = ge::FORMAT_ND,
-                              ge::Format outputFormat = ge::FORMAT_ND)
+ge::graphStatus RunInferShape(gert::Shape& inputShape, gert::Shape& outputShape, const std::vector<int64_t>& axis = {},
+                              ge::Format inputFormat = ge::FORMAT_ND, ge::Format outputFormat = ge::FORMAT_ND)
 {
     const auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(OP_TYPE);
     if (opImpl == nullptr || opImpl->infer_shape == nullptr) {
@@ -89,6 +89,7 @@ ge::graphStatus RunInferShape(gert::Shape& inputShape, gert::Shape& outputShape,
                       .NodeOutputTd(0, ge::DT_FLOAT, outputFormat, outputFormat)
                       .InputShapes({&inputShape})
                       .OutputShapes({&outputShape})
+                      .Attr("axis", axis)
                       .Build();
     auto* context = holder.GetContext<gert::InferShapeContext>();
     if (context == nullptr || context->GetOutputShape(0) == nullptr) {
@@ -160,6 +161,30 @@ TEST(L2NormalizeInferShape, CopiesDynamicDimensionAndUnknownRank)
     EXPECT_EQ(ShapeToVector(unknownRankOutput), (std::vector<int64_t>{-2}));
 }
 
+TEST(L2NormalizeInferShape, RejectsOutOfRangeAxes)
+{
+    gert::Shape rankThree = {2, -1, 4};
+    gert::Shape rankSeven = {2, 3, 4, 1, 1, 1, 1};
+    gert::Shape output = {};
+    EXPECT_EQ(RunInferShape(rankThree, output, {2, 9}), ge::GRAPH_FAILED);
+    EXPECT_EQ(RunInferShape(rankSeven, output, {-9}), ge::GRAPH_FAILED);
+    EXPECT_EQ(RunInferShape(rankThree, output, {3}), ge::GRAPH_FAILED);
+    EXPECT_EQ(RunInferShape(rankThree, output, {-4}), ge::GRAPH_FAILED);
+    EXPECT_TRUE(HasEZCode("EZ0026"));
+}
+
+TEST(L2NormalizeInferShape, AcceptsBoundaryAxesAndDefersUnknownRank)
+{
+    gert::Shape knownRank = {2, -1, 4};
+    gert::Shape output = {};
+    ASSERT_EQ(RunInferShape(knownRank, output, {-3, 2, -1, 2}), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(ShapeToVector(output), ShapeToVector(knownRank));
+
+    gert::Shape unknownRank = {-2};
+    ASSERT_EQ(RunInferShape(unknownRank, output, {9}), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(ShapeToVector(output), ShapeToVector(unknownRank));
+}
+
 TEST(L2NormalizeInferShape, RejectsScalarAndRankAboveEight)
 {
     gert::Shape scalarShape = {};
@@ -201,7 +226,7 @@ TEST(L2NormalizeInferShape, PropagatesShapeBeforeFormatSelection)
 {
     gert::Shape inputShape = {1, 3, 4, 5};
     gert::Shape outputShape = {};
-    EXPECT_EQ(RunInferShape(inputShape, outputShape, ge::FORMAT_NHWC, ge::FORMAT_NHWC), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(RunInferShape(inputShape, outputShape, {}, ge::FORMAT_NHWC, ge::FORMAT_NHWC), ge::GRAPH_SUCCESS);
     EXPECT_EQ(ShapeToVector(outputShape), ShapeToVector(inputShape));
     EXPECT_FALSE(HasEZCode("EZ0018"));
     EXPECT_EQ(GetEZCodeCount(), 0);

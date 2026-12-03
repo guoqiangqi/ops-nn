@@ -53,6 +53,18 @@ TEST(L2NormalizeGraphInfer, CopiesInputDataType)
     }
 }
 
+TEST(L2NormalizeGraphInfer, RejectsUnsupportedInputDataTypes)
+{
+    for (auto dtype : {ge::DT_BF16, ge::DT_BOOL}) {
+        auto holder = BuildContext(dtype);
+        auto* context = holder.GetContext();
+        ASSERT_NE(context, nullptr);
+        ASSERT_EQ(context->SetOutputDataType(0, ge::DT_UNDEFINED), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(ops::InferDataTypeForL2Normalize(context), ge::GRAPH_FAILED);
+        EXPECT_EQ(context->GetOutputDataType(0), ge::DT_UNDEFINED);
+    }
+}
+
 TEST(L2NormalizeGraphInfer, OverwritesReusedOutputDataType)
 {
     auto holder = BuildContext(ge::DT_FLOAT16);

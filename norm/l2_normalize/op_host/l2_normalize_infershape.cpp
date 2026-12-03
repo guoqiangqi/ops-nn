@@ -14,15 +14,13 @@
 //
 // ROLE: V2 shape inference (gert) for the L2Normalize operator.
 //   图编译和动态图执行均使用 gert InferShape 注册。
-//   - y.shape = x.shape 恒等复制（动态 -1 维、空 0 维一并透传，纯结构级映射，
-//     不读属性）；
+//   - y.shape = x.shape 恒等复制（动态 -1 维、空 0 维一并透传）；秩已知时检查每个 axis 的范围。
 //   - rank-0 标量拒绝（契约 rank 1–8）：GE 图管线会把 rank-0 规整为 (1) 后才到
 //     tiling，动态执行期须在此拦截（GEIR L2 负向 dimval 场景）。
-//   - 输入/输出 ND format 在此校验；原始图声明由 op_graph 的 Verify 校验。
-//     dtype 推导位于 op_graph，属性值域校验由 tiling 承载。
+//   - 图声明校验和 dtype 推导位于 op_graph。
 //
 // CONTENTS:
-//   - InferShape4L2Normalize() — rank-0 gate + identity shape copy
+//   - InferShape4L2Normalize() — rank and axis checks + identity shape copy
 //   - IMPL_OP_INFERSHAPE(L2Normalize).InferShape(...) — registration macro
 //
 // =============================================================================
@@ -31,6 +29,7 @@
 #include "exe_graph/runtime/infer_shape_context.h" // InferShapeContext, gert::Shape
 #include "op_common/log/log.h"                     // OP_CHECK_NULL_WITH_CONTEXT macro
 #include "util/shape_util.h"                       // IsUnknownRank, SetUnknownRank
+#include <cstdint>
 #include <string>
 
 using namespace ge;
@@ -39,12 +38,13 @@ namespace ops {
 
 static constexpr size_t INPUT_X_IDX = 0;
 static constexpr size_t OUTPUT_Y_IDX = 0;
-static constexpr size_t MAX_INPUT_RANK = 8;
+static constexpr size_t ATTR_AXIS_IDX = 0;
+static constexpr int64_t MAX_INPUT_RANK = 8;
 
 // ---------------------------------------------------------------------------
 // InferShape4L2Normalize(context) — shape inference function
 //
-// rank-0 scalar rejection + identity copy: output shape = input shape.
+// Validate rank and axes before copying the input shape.
 //
 // Parameters:
 //   context — InferShapeContext providing access to input shapes and
@@ -74,11 +74,25 @@ static ge::graphStatus InferShape4L2Normalize(gert::InferShapeContext* context)
 
     // rank-0 标量拒绝（契约 rank 1–8；rank-0 无合法 axis，且图管线规整后 tiling
     // 不可见，须在推导期拦截）
-    const size_t rank = input_shape->GetDimNum();
+    const auto rank = static_cast<int64_t>(input_shape->GetDimNum());
     OP_CHECK_IF(input_shape->IsScalar() || rank > MAX_INPUT_RANK,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "rank", std::to_string(rank).c_str(),
                                                          "x rank must be in [1, 8] (rank-0 scalar is rejected)"),
                 return ge::GRAPH_FAILED);
+
+    const auto* attrs = context->GetAttrs();
+    const auto* axes = attrs != nullptr && attrs->GetAttrNum() > ATTR_AXIS_IDX ? attrs->GetListInt(ATTR_AXIS_IDX) :
+                                                                                 nullptr;
+    if (axes != nullptr) {
+        for (size_t i = 0; i < axes->GetSize(); ++i) {
+            const int64_t axis = axes->GetData()[i];
+            OP_CHECK_IF(
+                axis < -rank || axis >= rank,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "axis", std::to_string(axis),
+                                                      "axis must be in [-rank, rank) for rank " + std::to_string(rank)),
+                return ge::GRAPH_FAILED);
+        }
+    }
 
     // Copy: output shape = input shape（动态 -1 维、空 0 维一并透传）
     *output_shape = *input_shape;

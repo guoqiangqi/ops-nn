@@ -15,11 +15,14 @@
 
 #include <algorithm>
 #include <initializer_list>
+#include "graph/utils/type_utils.h"
 #include "register/op_impl_registry.h"
 #include "op_common/log/log.h"
 #include "l2_normalize_proto.h"
 
 namespace {
+bool IsSupportedInputDataType(ge::DataType dtype) { return dtype == ge::DT_FLOAT16 || dtype == ge::DT_FLOAT; }
+
 bool DeclaredShapeCompatible(const ge::Shape& declared, const ge::Shape& input)
 {
     if (declared.GetDimNum() == 0U || declared.GetDims() == ge::UNKNOWN_RANK || input.GetDims() == ge::UNKNOWN_RANK) {
@@ -44,7 +47,7 @@ IMPLEMT_VERIFIER(L2Normalize, VerifyL2Normalize)
 {
     const auto x = op.GetInputDesc("x");
     const auto y = op.GetOutputDesc("y");
-    if (x.GetDataType() != DT_UNDEFINED && x.GetDataType() != DT_FLOAT16 && x.GetDataType() != DT_FLOAT) {
+    if (x.GetDataType() != DT_UNDEFINED && !IsSupportedInputDataType(x.GetDataType())) {
         OP_LOGE("L2Normalize", "x must be FLOAT16 or FLOAT32.");
         return GRAPH_FAILED;
     }
@@ -86,7 +89,13 @@ ge::graphStatus InferDataTypeForL2Normalize(gert::InferDataTypeContext* context)
     if (context == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    return context->SetOutputDataType(OUTPUT_Y_IDX, context->GetInputDataType(INPUT_X_IDX));
+    const auto dtype = context->GetInputDataType(INPUT_X_IDX);
+    OP_CHECK_IF(
+        !IsSupportedInputDataType(dtype),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(dtype),
+                                              "x must be FLOAT16 or FLOAT32"),
+        return ge::GRAPH_FAILED);
+    return context->SetOutputDataType(OUTPUT_Y_IDX, dtype);
 }
 
 IMPL_OP(L2Normalize).InferDataType(InferDataTypeForL2Normalize);
