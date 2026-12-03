@@ -152,6 +152,23 @@ TEST_F(BinaryCrossEntropyGradTilingTest, binary_cross_entropy_grad_tiling_mean_z
     DoBceGradTilingCase({64, 64}, {64, 0}, "mean", ge::GRAPH_FAILED);
 }
 
+// 正向：FP16/BF16 + reduction=none/sum，覆盖 RunFp16BroadcastTiling none/sum 分支
+// （防止模板实参误改回 <float, float> 的回归——host U 会真实影响 tiling data）
+TEST_F(BinaryCrossEntropyGradTilingTest, binary_cross_entropy_grad_tiling_fp16_none_success)
+{
+    DoBceGradTilingCase({64, 64}, {64, 64}, "none", ge::GRAPH_SUCCESS, ge::DT_FLOAT16, false);
+}
+
+TEST_F(BinaryCrossEntropyGradTilingTest, binary_cross_entropy_grad_tiling_fp16_sum_weight_success)
+{
+    DoBceGradTilingCase({64, 64}, {64, 64}, "sum", ge::GRAPH_SUCCESS, ge::DT_FLOAT16, true);
+}
+
+TEST_F(BinaryCrossEntropyGradTilingTest, binary_cross_entropy_grad_tiling_bf16_none_weight_success)
+{
+    DoBceGradTilingCase({64, 64}, {64, 64}, "none", ge::GRAPH_SUCCESS, ge::DT_BF16, true);
+}
+
 // 正向：FP32 + reduction=none（无 weight），覆盖 RunFp32BroadcastTiling none/sum 分支
 TEST_F(BinaryCrossEntropyGradTilingTest, binary_cross_entropy_grad_tiling_fp32_none_success)
 {
