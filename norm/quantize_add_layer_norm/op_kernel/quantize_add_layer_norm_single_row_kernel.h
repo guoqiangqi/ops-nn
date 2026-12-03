@@ -16,14 +16,23 @@
 #ifndef QUANTIZE_ADD_LAYER_NORM_SINGLE_ROW_KERNEL_H_
 #define QUANTIZE_ADD_LAYER_NORM_SINGLE_ROW_KERNEL_H_
 
-#include <type_traits>
 #include "quantize_add_layer_norm_base.h"
+
+template <typename T, bool UseFp32QuantParams>
+struct QuantizeAddLayerNormQuantParamType {
+    using Type = T;
+};
+
+template <typename T>
+struct QuantizeAddLayerNormQuantParamType<T, true> {
+    using Type = float;
+};
 
 template <typename T, int TILING_KEY, int BUFFER_NUM = 1>
 class KernelQuantizeAddLayerNormSingleRow {
 #define IS_MUL_MODE ((TILING_KEY % 10) == 2)
     static constexpr bool USE_FP32_QUANT_PARAMS = is_same<T, half>::value;
-    using QuantParamType = std::conditional_t<USE_FP32_QUANT_PARAMS, float, T>;
+    using QuantParamType = typename QuantizeAddLayerNormQuantParamType<T, USE_FP32_QUANT_PARAMS>::Type;
 
 public:
     __aicore__ inline KernelQuantizeAddLayerNormSingleRow(TPipe* pipe) { Ppipe = pipe; }
