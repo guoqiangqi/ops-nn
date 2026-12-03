@@ -103,6 +103,9 @@ public:
         gmLogit.SetGlobalBuffer((__gm__ float*)params.workspace);
         gmZ.SetGlobalBuffer(
             (__gm__ float*)(params.workspace + ZFullBytesOffset(params.aicNum, params.h, kTileM, mTiles, nSplit)));
+        if (StreamZCheckpoint(params)) {
+            gmZ.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+        }
         gmDz.SetGlobalBuffer(
             (__gm__ Element*)(params.workspace + DzBytesOffset(params.aicNum, params.h, params.v, kTileM, mTiles,
                                                                nSplit, params.rematZ, params.logitAsZ)));
