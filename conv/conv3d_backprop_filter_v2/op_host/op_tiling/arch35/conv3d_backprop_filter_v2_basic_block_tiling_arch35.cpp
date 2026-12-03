@@ -984,9 +984,7 @@ void Conv3DDWV2BasicBlockTilingArch35::TranslateRunInfoData()
     tilingData_.dwTiling.padLeft = static_cast<uint32_t>(runInfo_.pad_l);
     tilingData_.dwTiling.padRight = static_cast<uint32_t>(runInfo_.pad_r);
     tilingData_.dwTiling.padUp = static_cast<uint32_t>(runInfo_.pad_u);
-    tilingData_.dwTiling.padDown = static_cast<uint32_t>(runInfo_.pad_d);
     tilingData_.dwTiling.padFront = static_cast<uint32_t>(runInfo_.pad_f);
-    tilingData_.dwTiling.padBack = static_cast<uint32_t>(runInfo_.pad_b);
 
     // dilations
     tilingData_.dwTiling.dilationW = static_cast<uint32_t>(runInfo_.dilation_w);
@@ -1022,12 +1020,9 @@ void Conv3DDWV2BasicBlockTilingArch35::TranslateTuningData(
     dwt.iterateOrder = tunerTiling->iterateOrder;
     dwt.bl1Bound = tunerTiling->bl1Bound;
     dwt.al1Bound = tunerTiling->al1Bound;
-    dwt.singleCoreDk = tunerTiling->singleCoreDk;
-    dwt.singleCoreGroup = tunerTiling->singleCoreGroup;
     dwt.singleCoreCout = tunerTiling->singleCoreCout;
     dwt.singleCoreHo = tunerTiling->singleCoreHo;
     dwt.splitWo = tunerTiling->splitWo;
-    dwt.singleCoreBatch = tunerTiling->singleCoreBatch;
     dwt.singleCoreCin = tunerTiling->singleCoreCin;
     dwt.singleCoreBatchDout = tunerTiling->singleCoreBatchDout;
     dwt.streamkType = tunerTiling->streamkType;
@@ -1123,8 +1118,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::PostTiling()
     // 非切分 W 窗口修正标志随 tilingData 下发，kernel 侧直接消费
     tilingData_.dwTiling.needWWindow = NeedWWindow() ? 1U : 0U;
     size_t tilingData_size = sizeof(conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData);
-    OP_LOGD(opName_, "needWWindow: %lu, final tiling data size: %zu", tilingData_.dwTiling.needWWindow,
-            tilingData_size);
+    OP_LOGD(opName_, "needWWindow: %d, final tiling data size: %zu", tilingData_.dwTiling.needWWindow, tilingData_size);
 
     OP_TILING_CHECK(tilingData_size % sizeof(uint64_t) != 0,
                     CUBE_INNER_ERR_REPORT(opName_, "tiling data size[%zu] not aligned to 8", tilingData_size),
@@ -1287,9 +1281,7 @@ void Conv3DDWV2BasicBlockTilingArch35::SetAttrTiling(conv_bp_v2_kernel::TConv3DD
     dwt.strideH = runInfo_.stride_h;
     dwt.strideW = runInfo_.stride_w;
     dwt.padFront = runInfo_.pad_f;
-    dwt.padBack = runInfo_.pad_b;
     dwt.padUp = runInfo_.pad_u;
-    dwt.padDown = runInfo_.pad_d;
     dwt.padLeft = runInfo_.pad_l;
     dwt.padRight = runInfo_.pad_r;
     dwt.dilationD = runInfo_.dilation_d;
@@ -1300,8 +1292,6 @@ void Conv3DDWV2BasicBlockTilingArch35::SetAttrTiling(conv_bp_v2_kernel::TConv3DD
 void Conv3DDWV2BasicBlockTilingArch35::InitTilingValue(TilingValueDwArch35& tilingParams)
 {
     // singleCore
-    tilingParams.singleCoreBatch = 1U;
-    tilingParams.singleCoreGroup = 1U;
 
     // InitTilingValue_1982_diff_1971可能需要修改baseN
     tilingParams.baseN = BLOCK_CUBE;
@@ -1320,7 +1310,6 @@ void Conv3DDWV2BasicBlockTilingArch35::InitTilingValue(TilingValueDwArch35& tili
     }
     tilingData_.dwTiling.cin1G = static_cast<uint32_t>(ciPerRealGroup);
     tilingData_.dwTiling.cout1G = static_cast<uint32_t>(coPerRealGroup);
-    tilingParams.singleCoreDk = 1U;
     InitCalTilingValue(tilingParams);
 }
 
@@ -1344,7 +1333,6 @@ void Conv3DDWV2BasicBlockTilingArch35::InitCalTilingValue(TilingValueDwArch35& t
     tilingParams.bl1Pbuffer = 1U;
 
     tilingParams.iterateOrder = 1U;
-    tilingParams.bl1Bound = static_cast<uint32_t>(runInfo_.bl1_bound);
     tilingParams.al1Bound = tilingParams.baseM * tilingParams.baseK * tilingParams.stepKa;
 }
 
@@ -1352,11 +1340,8 @@ void Conv3DDWV2BasicBlockTilingArch35::SetTilingValue(conv_bp_v2_kernel::TConv3D
                                                       const TilingValueDwArch35& tilingParams)
 {
     // singleCore
-    dwt.singleCoreBatch = tilingParams.singleCoreBatch;
-    dwt.singleCoreGroup = tilingParams.singleCoreGroup;
     dwt.singleCoreCout = tilingParams.singleCoreCout;
     dwt.singleCoreCin = tilingParams.singleCoreCin;
-    dwt.singleCoreDk = tilingParams.singleCoreDk;
     dwt.singleCoreHo = tilingParams.singleCoreHo;
     dwt.splitWo = dwt.wo;
 
@@ -1375,7 +1360,6 @@ void Conv3DDWV2BasicBlockTilingArch35::SetTilingValue(conv_bp_v2_kernel::TConv3D
     dwt.bl1Pbuffer = tilingParams.bl1Pbuffer;
     // iterateOrder
     dwt.iterateOrder = tilingParams.iterateOrder;
-    dwt.bl1Bound = tilingParams.bl1Bound;
     dwt.al1Bound = tilingParams.al1Bound;
 }
 
@@ -1383,22 +1367,24 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintTilingData()
 {
     conv_bp_v2_kernel::TConv3DDwTiling& tiling = tilingData_.dwTiling;
     std::stringstream ss;
+    // uint8_t/bool 字段经 operator<< 会被当作字符输出，统一转 uint32_t 打印
+    const auto u32 = [](auto v) { return static_cast<uint32_t>(v); };
     // 删除shape stride dilation 相关打印 pads下移
-    ss << " cin1G: " << tiling.cin1G << " cout1G: " << tiling.cout1G << " group: " << tiling.group
-       << " realGroup: " << tiling.realGroup << " channelSize: " << tiling.channelSize
-       << " al0Pbuffer: " << tiling.al0Pbuffer << " bl0Pbuffer: " << tiling.bl0Pbuffer
-       << " cl0Pbuffer: " << tiling.cl0Pbuffer << " al1Pbuffer: " << tiling.al1Pbuffer
-       << " bl1Pbuffer: " << tiling.bl1Pbuffer << " baseM: " << tiling.baseM << " baseK: " << tiling.baseK
-       << " baseN: " << tiling.baseN << " m0: " << tiling.m0 << " k0: " << tiling.k0 << " n0: " << tiling.n0
-       << " stepKa: " << tiling.stepKa << " stepKb: " << tiling.stepKb << " iterateOrder: " << tiling.iterateOrder
-       << " al1Bound: " << tiling.al1Bound << " bl1Bound: " << tiling.bl1Bound << " hf32Flag: " << tiling.hf32Flag
-       << " singleCoreDk: " << tiling.singleCoreDk << " singleCoreGroup: " << tiling.singleCoreGroup
-       << " singleCoreCout: " << tiling.singleCoreCout << " singleCoreHo: " << tiling.singleCoreHo
-       << " splitWo: " << tiling.splitWo << " singleCoreBatch: " << tiling.singleCoreBatch
-       << " singleCoreCin: " << tiling.singleCoreCin << " singleCoreBatchDout: " << tiling.singleCoreBatchDout
-       << " streamkType: " << tiling.streamkType << " coreNum: " << tiling.coreNum
-       << " usedCoreNum: " << blockTiling_.usedCoreNum << " singleCoreM: " << tiling.singleCoreM
-       << " singleCoreN: " << tiling.singleCoreN << " singleCoreK: " << tiling.singleCoreK;
+    ss << " cin1G: " << tiling.cin1G << " cout1G: " << tiling.cout1G << " group: " << u32(tiling.group)
+       << " realGroup: " << u32(tiling.realGroup) << " channelSize: " << u32(tiling.channelSize)
+       << " al0Pbuffer: " << u32(tiling.al0Pbuffer) << " bl0Pbuffer: " << u32(tiling.bl0Pbuffer)
+       << " cl0Pbuffer: " << u32(tiling.cl0Pbuffer) << " al1Pbuffer: " << u32(tiling.al1Pbuffer)
+       << " bl1Pbuffer: " << u32(tiling.bl1Pbuffer) << " baseM: " << u32(tiling.baseM)
+       << " baseK: " << u32(tiling.baseK) << " baseN: " << u32(tiling.baseN) << " m0: " << u32(tiling.m0)
+       << " k0: " << u32(tiling.k0) << " n0: " << u32(tiling.n0) << " stepKa: " << u32(tiling.stepKa)
+       << " stepKb: " << u32(tiling.stepKb) << " iterateOrder: " << u32(tiling.iterateOrder)
+       << " al1Bound: " << tiling.al1Bound << " bl1Bound: " << tiling.bl1Bound << " hf32Flag: " << u32(tiling.hf32Flag)
+       << " singleCoreCout: " << u32(tiling.singleCoreCout) << " singleCoreHo: " << tiling.singleCoreHo
+       << " splitWo: " << tiling.splitWo << " singleCoreBatchDout: " << tiling.singleCoreBatchDout
+       << " singleCoreCin: " << u32(tiling.singleCoreCin) << " streamkType: " << u32(tiling.streamkType)
+       << " coreNum: " << u32(tiling.coreNum) << " usedCoreNum: " << blockTiling_.usedCoreNum
+       << " singleCoreM: " << u32(tiling.singleCoreM) << " singleCoreN: " << tiling.singleCoreN
+       << " singleCoreK: " << tiling.singleCoreK;
     OP_LOGI(opName_, "api tiling: %s", ss.str().c_str());
     PrintInputsAttrs(tiling);
 }
@@ -1425,10 +1411,10 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintRunInfoData()
        << " pad_r: " << runInfo_.pad_r << " dilation_d: " << runInfo_.dilation_d
        << " dilation_h: " << runInfo_.dilation_h << " dilation_w: " << runInfo_.dilation_w << " ci1: " << runInfo_.ci1
        << " groups: " << runInfo_.groups << " mag_factor: " << runInfo_.mag_factor << " k0: " << runInfo_.k0
-       << " m0: " << runInfo_.m0 << " n0: " << runInfo_.n0 << " hf32Flag: " << runInfo_.hf32Flag
-       << " a_dtype: " << static_cast<int>(runInfo_.a_dtype) << " b_dtype: " << static_cast<int>(runInfo_.b_dtype)
-       << " c_dtype: " << static_cast<int>(runInfo_.c_dtype) << " a_dtype_bytes: " << runInfo_.a_dtype_bytes
-       << " b_dtype_bytes: " << runInfo_.b_dtype_bytes << " c_dtype_bytes: " << runInfo_.c_dtype_bytes;
+       << " hf32Flag: " << runInfo_.hf32Flag << " a_dtype: " << static_cast<int>(runInfo_.a_dtype)
+       << " b_dtype: " << static_cast<int>(runInfo_.b_dtype) << " c_dtype: " << static_cast<int>(runInfo_.c_dtype)
+       << " a_dtype_bytes: " << runInfo_.a_dtype_bytes << " b_dtype_bytes: " << runInfo_.b_dtype_bytes
+       << " c_dtype_bytes: " << runInfo_.c_dtype_bytes;
     OP_LOGD(opName_, "runInfo Data: %s", ss.str().c_str());
 }
 
@@ -1453,9 +1439,9 @@ bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv
             ge::TypeUtils::DataTypeToSerialString(outputInfo.dtype).c_str());
 
     auto stridesShape = GetAttrVector(context_, STRIDE_INDEX, CONV3D_BP_DIM, "strides"); // stride idx 0
-    // pads打印需要修改，可能从padding获取
-    std::vector<int64_t> padsShape{tiling.padFront, tiling.padBack, tiling.padUp,
-                                   tiling.padDown,  tiling.padLeft, tiling.padRight};
+    // padBack/padDown 不下发 dwTiling，6 向 padding 从 runInfo_ 打印
+    std::vector<int64_t> padsShape{runInfo_.pad_f, runInfo_.pad_b, runInfo_.pad_u,
+                                   runInfo_.pad_d, runInfo_.pad_l, runInfo_.pad_r};
     auto dilationsShape = GetAttrVector(context_, DILATION_INDEX, CONV3D_BP_DIM, "dilations"); // dilation idx 2
 
     auto attrs = context_->GetAttrs();
