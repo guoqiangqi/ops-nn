@@ -67,11 +67,17 @@ public:
 
     __aicore__ inline void initSingleNUbSize(GM_ADDR scales2, GM_ADDR zero_points1, GM_ADDR zero_points2, GM_ADDR beta)
     {
-        // 逐项覆盖实际创建的 UB buffer：inQueueBeta、scales2Buf，以及 scales2 启用时可选的
-        // zeroPoints2Buf。zeroPoints2Buf 只有 scales2 存在时才会分配。
-        uint32_t optionNum = (static_cast<uint32_t>(hasBeta || hasScales2) + hasScales2 +
-                              (hasScales2 && hasZeroPoints2)) *
-                             sizeof(float);
+        // 逐项按每元素字节覆盖 unitBuf 之外的 UB buffer（issue #10333）：inQueueBeta
+        // （BUFFER_NUM=1，4B）、scales2Buf 与 zeroPoints2Buf（双路 bf16 时 fp32/int32 目标
+        // 4B + bf16 暂存 2B = 6B）。单路的 scales1/zeroPoints1 bf16 源暂存于 fp32 目标区
+        // 切片内（stageMul=1，元素级覆写序安全），不产生额外开销
+        const uint32_t scales2BufPerElem = (is_same<TScale, float>::value) ? sizeof(float) :
+                                                                             (sizeof(float) + sizeof(bfloat16_t));
+        const uint32_t zp2BufPerElem = (is_same<TOffset, int32_t>::value) ? sizeof(int32_t) :
+                                                                            (sizeof(int32_t) + sizeof(bfloat16_t));
+        uint32_t optionNum = static_cast<uint32_t>(hasBeta || hasScales2) * sizeof(float) +
+                             static_cast<uint32_t>(hasScales2) * scales2BufPerElem +
+                             static_cast<uint32_t>(hasScales2 && hasZeroPoints2) * zp2BufPerElem;
         uint32_t ubSingleNSize = 191 * 1024;
         Ppipe->InitBuffer(unitBuf, ubSingleNSize - optionNum * ubFactor);
 
@@ -86,10 +92,10 @@ public:
         }
         if (hasScales2) {
             scales2Gm.SetGlobalBuffer((__gm__ TScale*)scales2, numCol);
-            Ppipe->InitBuffer(scales2Buf, ubFactor * sizeof(float));
+            Ppipe->InitBuffer(scales2Buf, scales2BufPerElem * ubFactor);
             if (hasZeroPoints2) {
                 zeroPoints2Gm.SetGlobalBuffer((__gm__ TOffset*)zero_points2, numCol);
-                Ppipe->InitBuffer(zeroPoints2Buf, ubFactor * sizeof(int32_t));
+                Ppipe->InitBuffer(zeroPoints2Buf, zp2BufPerElem * ubFactor);
             }
         }
     }
@@ -115,9 +121,9 @@ private:
         }
 
         if (hasScales2) {
-            AddRmsNormQuantBase::CopyInScales<TScale>(scales2Buf, scales2Gm, numCol, ubFactor);
+            AddRmsNormQuantBase::CopyInScales<TScale>(scales2Buf, scales2Gm, numCol, ubFactor, 2);
             AddRmsNormQuantBase::CopyInZeroPoints<TOffset>(zeroPoints2Buf, zeroPoints2Gm, numCol, ubFactor,
-                                                           hasZeroPoints2);
+                                                           hasZeroPoints2, 2);
         }
     }
 
@@ -332,6 +338,8 @@ private:
         WaitFlag<HardEvent::V_MTE2>(eventVMTE2Quant);
         // copy in scales
         if constexpr (is_same<TScale, bfloat16_t>::value) {
+            // bf16 源暂存置于 fp32 目标区（tmp 切片 4B/元素）之外，见 initSingleNUbSize 记账（issue #10333）
+            // bf16 源暂存于四切片区之后的扩展槽（字节 16ub 起，记账见 CalcOptionalUbNum，issue #10333）
             DataCopyCustom<TScale>(tmpLocalQuant.template ReinterpretCast<TScale>()[ubFactor], scales1Gm, numCol);
         } else { // float
             DataCopyCustom<TScale>(tmpLocalQuant.template ReinterpretCast<TScale>(), scales1Gm, numCol);
@@ -394,6 +402,9 @@ private:
         WaitFlag<HardEvent::V_MTE2>(eventVMTE2Quant);
         if (hasZeroPoints1) {
             if constexpr (is_same<TOffset, bfloat16_t>::value) {
+                // bf16 源暂存于四切片区之后的扩展槽（字节 16ub 起 scales1、18ub 起 zp1，
+                // 记账见 CalcOptionalUbNum；scales1 fp32 已于 Quant_Mul 消费、y1 int8 输出
+                // 晚于本 Cast，时序安全，issue #10333）
                 DataCopyCustom<TOffset>(sqxLocalQuant.ReinterpretCast<TOffset>()[ubFactor], zeroPoints1Gm, numCol);
             } else { // int32
                 DataCopyCustom<TOffset>(sqxLocalQuant.ReinterpretCast<TOffset>(), zeroPoints1Gm, numCol);
@@ -452,6 +463,7 @@ private:
     TPipe* Ppipe = nullptr;
 
     TBuf<TPosition::VECCALC> unitBuf;
+
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueBeta;
     TBuf<TPosition::VECCALC> zeroPoints2Buf;
     TBuf<TPosition::VECCALC> scales2Buf;

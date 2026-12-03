@@ -40,8 +40,10 @@
   For scenarios where the computed norm exceeds maxNorm, normalization is required: the 0-dimension elements specified by indices are multiplied by a coefficient:
 
   $$
-  scalar = \frac{maxNorm}{currentNorm+10^{-7}}
+  scalar = \frac{maxNorm}{max(currentNorm, eps)}
   $$
+
+  The Renorm kernel selects eps based on the input data type.
 
 ## Function Prototype
 

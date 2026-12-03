@@ -38,8 +38,10 @@
   针对计算出的范数大于maxNorm的场景，需要做归一化处理，对indices指定的0维元素乘以系数：
 
   $$
-  scalar = \frac{maxNorm}{currentNorm+10^{-7}}
+  scalar = \frac{maxNorm}{max(currentNorm, eps)}
   $$
+
+  eps由Renorm内核按输入数据类型设置。
 
 ## 函数原型
 
