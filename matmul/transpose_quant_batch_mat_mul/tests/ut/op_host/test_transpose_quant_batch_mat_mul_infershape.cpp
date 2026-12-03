@@ -752,6 +752,10 @@ constexpr int64_t kHalvedNumGroup = 4;  // group count of a genuinely halved log
 constexpr int64_t kGroupSize = 32;
 constexpr int64_t kFp16Out = 1;
 constexpr int64_t kScalePair = 2; // trailing pair dim of the MX scale layouts
+const vector<int64_t> kPermX1 = {1, 0, 2};
+const vector<int64_t> kPermX2PackedN = {0, 1, 2};
+const vector<int64_t> kPermX2PackedK = {0, 2, 1};
+const vector<int64_t> kPermY = {1, 0, 2};
 
 // pass case: MXFP4 x2 in FRACTAL_NZ with byte-count shape (torchair relabel path), perm_x2 = [0, 1, 2].
 // The packed axis is the given x2 last dim (n); x1 arrives with the logical fp4 shape and x2Scale
@@ -782,9 +786,9 @@ TEST_F(TransposeQuantBatchMatMulInferShape, Mxfp4NzByteBasisPerm012)
                       .OutputShapes({&output_shape})
                       .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(kFp16Out)},
                                   {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(kGroupSize)},
-                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
-                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX1)},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX2PackedN)},
+                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermY)},
                                   {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .NodeInputTd(0, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
@@ -826,9 +830,9 @@ TEST_F(TransposeQuantBatchMatMulInferShape, Mxfp4NzByteBasisPerm021)
                       .OutputShapes({&output_shape})
                       .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(kFp16Out)},
                                   {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(kGroupSize)},
-                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 2, 1})},
-                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX1)},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX2PackedK)},
+                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermY)},
                                   {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .NodeInputTd(0, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
@@ -870,9 +874,9 @@ TEST_F(TransposeQuantBatchMatMulInferShape, Mxfp4NzLogicalBasisNoDouble)
                       .OutputShapes({&output_shape})
                       .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(kFp16Out)},
                                   {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(kGroupSize)},
-                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
-                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX1)},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX2PackedN)},
+                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermY)},
                                   {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .NodeInputTd(0, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT4_E2M1, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ)
@@ -913,9 +917,9 @@ TEST_F(TransposeQuantBatchMatMulInferShape, Mxfp4NzByteBasisKMismatch)
                       .OutputShapes({&output_shape})
                       .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(kFp16Out)},
                                   {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(kGroupSize)},
-                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 2, 1})},
-                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX1)},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX2PackedK)},
+                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermY)},
                                   {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .NodeInputTd(0, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
@@ -957,9 +961,9 @@ TEST_F(TransposeQuantBatchMatMulInferShape, Mxfp4NzX2ScaleDim2SkipsRestore)
                       .OutputShapes({&output_shape})
                       .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(kFp16Out)},
                                   {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(kGroupSize)},
-                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
-                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX1)},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX2PackedN)},
+                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermY)},
                                   {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .NodeInputTd(0, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
@@ -1002,9 +1006,9 @@ TEST_F(TransposeQuantBatchMatMulInferShape, Mxfp4NzX2ScaleDim2Perm021KNotRestore
                       .OutputShapes({&output_shape})
                       .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(kFp16Out)},
                                   {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(kGroupSize)},
-                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 2, 1})},
-                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX1)},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX2PackedK)},
+                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermY)},
                                   {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .NodeInputTd(0, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
@@ -1047,9 +1051,9 @@ TEST_F(TransposeQuantBatchMatMulInferShape, Mxfp4NzTrulyHalvedLogicalKRejected)
                       .OutputShapes({&output_shape})
                       .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(kFp16Out)},
                                   {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(kGroupSize)},
-                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 2, 1})},
-                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX1)},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermX2PackedK)},
+                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(kPermY)},
                                   {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .NodeInputTd(0, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
@@ -1064,10 +1068,6 @@ TEST_F(TransposeQuantBatchMatMulInferShape, Mxfp4NzTrulyHalvedLogicalKRejected)
 constexpr int64_t kNzN0 = 16;
 constexpr int64_t kNzK0Bytes = 32;
 constexpr int64_t kNzDoublingN = 256;
-const vector<int64_t> kPermX1 = {1, 0, 2};
-const vector<int64_t> kPermX2PackedN = {0, 1, 2};
-const vector<int64_t> kPermX2PackedK = {0, 2, 1};
-const vector<int64_t> kPermY = {1, 0, 2};
 
 // ==== CROSS-CHECK (rebase 9fa952a22, assignment #010): upstream 5-D NZ fold vs our 3-D byte-basis restore ====
 // X1 (documented out-of-scope gap, NOT our fix's scope): a 5-D fp4x2 NZ storage {b, n1, k1, n0, k0} reaches the
