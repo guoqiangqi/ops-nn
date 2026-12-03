@@ -16,13 +16,12 @@
 #include "kernel_operator.h"
 #include "quant_batch_matmul_v4_tiling_data.h"
 #include "quant_batch_matmul_v4_arch31_constants.h"
+#include "impl/utils/std/cmath/ceil_division.h"
+#include "impl/utils/std/algorithm/min.h"
 
 using namespace AscendC;
-#if defined(__has_include) && __has_include("micro_api/kernel_micro_intf.h")
-#include "micro_api/kernel_micro_intf.h"
-#else
-namespace MicroAPI = AscendC::Reg;
-#endif
+using AscendC::Std::ceil_div;
+using AscendC::Std::min;
 
 namespace {
 using namespace qbmm_arch31;
@@ -75,8 +74,6 @@ constexpr uint8_t EVT_NV_X1S = 2;
 constexpr uint8_t EVT_NV_BIAS = 4;
 constexpr uint8_t EVT_NV_BIAS_PONG = 3;
 
-__aicore__ inline uint32_t MinU(uint32_t a, uint32_t b) { return (a < b) ? a : b; }
-
 __aicore__ inline uint8_t SlotEvt(uint8_t evtEven, uint8_t evtOdd, uint32_t slot)
 {
     return (slot == 0U) ? evtEven : evtOdd;
@@ -110,16 +107,16 @@ __aicore__ inline FixpipeParamsArch31<F> MakeFixpipeArch(const FixpipeParamsArch
     }
     return p;
 }
-constexpr MicroAPI::CastTrait CAST_F32_F16 = {
-    MicroAPI::RegLayout::ZERO,
-    MicroAPI::SatMode::SAT,
-    MicroAPI::MaskMergeMode::ZEROING,
+constexpr Reg::CastTrait CAST_F32_F16 = {
+    Reg::RegLayout::ZERO,
+    Reg::SatMode::SAT,
+    Reg::MaskMergeMode::ZEROING,
     RoundMode::CAST_RINT,
 };
-constexpr MicroAPI::CastTrait CAST_F16_F32 = {
-    MicroAPI::RegLayout::ZERO,
-    MicroAPI::SatMode::SAT,
-    MicroAPI::MaskMergeMode::ZEROING,
+constexpr Reg::CastTrait CAST_F16_F32 = {
+    Reg::RegLayout::ZERO,
+    Reg::SatMode::SAT,
+    Reg::MaskMergeMode::ZEROING,
     RoundMode::CAST_NONE,
 };
 
@@ -129,17 +126,17 @@ __simd_vf__ inline void AccumulateTileVF(__ubuf__ half* partialAddr, __ubuf__ fl
     uint32_t remaining = elems;
     const uint16_t loops = static_cast<uint16_t>((elems + PER_VEG_NUM - 1U) / PER_VEG_NUM);
     for (uint16_t i = 0; i < loops; i++) {
-        MicroAPI::MaskReg preg = MicroAPI::UpdateMask<float>(remaining);
-        MicroAPI::RegTensor<half> partialReg;
-        MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(partialReg, partialAddr + i * PER_VEG_NUM);
-        MicroAPI::RegTensor<float> accReg;
-        MicroAPI::Cast<float, half, CAST_F16_F32>(accReg, partialReg, preg);
+        Reg::MaskReg preg = Reg::UpdateMask<float>(remaining);
+        Reg::RegTensor<half> partialReg;
+        Reg::DataCopy<half, Reg::LoadDist::DIST_UNPACK_B16>(partialReg, partialAddr + i * PER_VEG_NUM);
+        Reg::RegTensor<float> accReg;
+        Reg::Cast<float, half, CAST_F16_F32>(accReg, partialReg, preg);
         if constexpr (!FIRST) {
-            MicroAPI::RegTensor<float> preReg;
-            MicroAPI::DataCopy(preReg, accAddr + i * PER_VEG_NUM);
-            MicroAPI::Add<float>(accReg, accReg, preReg, preg);
+            Reg::RegTensor<float> preReg;
+            Reg::DataCopy(preReg, accAddr + i * PER_VEG_NUM);
+            Reg::Add<float>(accReg, accReg, preReg, preg);
         }
-        MicroAPI::DataCopy(accAddr + i * PER_VEG_NUM, accReg, preg);
+        Reg::DataCopy(accAddr + i * PER_VEG_NUM, accReg, preg);
     }
 }
 
@@ -151,26 +148,26 @@ __simd_vf__ inline void EpilogueVF(__ubuf__ float* accAddr, __ubuf__ float* scal
     const uint16_t perRowLoopNum = static_cast<uint16_t>((cols + PER_VEG_NUM - 1U) / PER_VEG_NUM);
     const uint16_t mRows = static_cast<uint16_t>(rows);
     for (uint16_t rowIdx = 0; rowIdx < mRows; rowIdx++) {
-        MicroAPI::RegTensor<float> bcastReg;
-        MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(bcastReg, scaleAddr + rowIdx);
+        Reg::RegTensor<float> bcastReg;
+        Reg::DataCopy<float, Reg::LoadDist::DIST_BRC_B32>(bcastReg, scaleAddr + rowIdx);
         uint32_t remaining = cols;
         for (uint16_t j = 0; j < perRowLoopNum; j++) {
-            MicroAPI::MaskReg preg = MicroAPI::UpdateMask<float>(remaining);
-            MicroAPI::RegTensor<float> accReg;
-            MicroAPI::DataCopy(accReg, accAddr + rowIdx * rowStride + j * PER_VEG_NUM);
-            MicroAPI::Mul<float>(accReg, accReg, bcastReg, preg);
+            Reg::MaskReg preg = Reg::UpdateMask<float>(remaining);
+            Reg::RegTensor<float> accReg;
+            Reg::DataCopy(accReg, accAddr + rowIdx * rowStride + j * PER_VEG_NUM);
+            Reg::Mul<float>(accReg, accReg, bcastReg, preg);
             if constexpr (HAS_BIAS) {
-                MicroAPI::RegTensor<half> biasH;
-                MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                Reg::RegTensor<half> biasH;
+                Reg::DataCopy<half, Reg::LoadDist::DIST_UNPACK_B16>(
                     biasH, biasAddr + static_cast<uint16_t>(biasOffset) + j * PER_VEG_NUM);
-                MicroAPI::RegTensor<float> biasF;
-                MicroAPI::Cast<float, half, CAST_F16_F32>(biasF, biasH, preg);
-                MicroAPI::Add<float>(accReg, accReg, biasF, preg);
+                Reg::RegTensor<float> biasF;
+                Reg::Cast<float, half, CAST_F16_F32>(biasF, biasH, preg);
+                Reg::Add<float>(accReg, accReg, biasF, preg);
             }
-            MicroAPI::RegTensor<half> yReg;
-            MicroAPI::Cast<half, float, CAST_F32_F16>(yReg, accReg, preg);
-            MicroAPI::DataCopy<half, MicroAPI::StoreDist::DIST_PACK_B32>(
-                yOutAddr + rowIdx * rowStride + j * PER_VEG_NUM, yReg, preg);
+            Reg::RegTensor<half> yReg;
+            Reg::Cast<half, float, CAST_F32_F16>(yReg, accReg, preg);
+            Reg::DataCopy<half, Reg::StoreDist::DIST_PACK_B32>(yOutAddr + rowIdx * rowStride + j * PER_VEG_NUM, yReg,
+                                                               preg);
         }
     }
 }
@@ -183,29 +180,28 @@ __simd_vf__ inline void EpilogueFromHalfVF(__ubuf__ half* accAddr, __ubuf__ floa
     const uint16_t perRowLoopNum = static_cast<uint16_t>((cols + PER_VEG_NUM - 1U) / PER_VEG_NUM);
     const uint16_t mRows = static_cast<uint16_t>(rows);
     for (uint16_t rowIdx = 0; rowIdx < mRows; rowIdx++) {
-        MicroAPI::RegTensor<float> bcastReg;
-        MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(bcastReg, scaleAddr + rowIdx);
+        Reg::RegTensor<float> bcastReg;
+        Reg::DataCopy<float, Reg::LoadDist::DIST_BRC_B32>(bcastReg, scaleAddr + rowIdx);
         uint32_t remaining = cols;
         for (uint16_t j = 0; j < perRowLoopNum; j++) {
-            MicroAPI::MaskReg preg = MicroAPI::UpdateMask<float>(remaining);
-            MicroAPI::RegTensor<half> accH;
-            MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(
-                accH, accAddr + rowIdx * rowStride + j * PER_VEG_NUM);
-            MicroAPI::RegTensor<float> accReg;
-            MicroAPI::Cast<float, half, CAST_F16_F32>(accReg, accH, preg);
-            MicroAPI::Mul<float>(accReg, accReg, bcastReg, preg);
+            Reg::MaskReg preg = Reg::UpdateMask<float>(remaining);
+            Reg::RegTensor<half> accH;
+            Reg::DataCopy<half, Reg::LoadDist::DIST_UNPACK_B16>(accH, accAddr + rowIdx * rowStride + j * PER_VEG_NUM);
+            Reg::RegTensor<float> accReg;
+            Reg::Cast<float, half, CAST_F16_F32>(accReg, accH, preg);
+            Reg::Mul<float>(accReg, accReg, bcastReg, preg);
             if constexpr (HAS_BIAS) {
-                MicroAPI::RegTensor<half> biasH;
-                MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                Reg::RegTensor<half> biasH;
+                Reg::DataCopy<half, Reg::LoadDist::DIST_UNPACK_B16>(
                     biasH, biasAddr + static_cast<uint16_t>(biasOffset) + j * PER_VEG_NUM);
-                MicroAPI::RegTensor<float> biasF;
-                MicroAPI::Cast<float, half, CAST_F16_F32>(biasF, biasH, preg);
-                MicroAPI::Add<float>(accReg, accReg, biasF, preg);
+                Reg::RegTensor<float> biasF;
+                Reg::Cast<float, half, CAST_F16_F32>(biasF, biasH, preg);
+                Reg::Add<float>(accReg, accReg, biasF, preg);
             }
-            MicroAPI::RegTensor<half> yReg;
-            MicroAPI::Cast<half, float, CAST_F32_F16>(yReg, accReg, preg);
-            MicroAPI::DataCopy<half, MicroAPI::StoreDist::DIST_PACK_B32>(
-                yOutAddr + rowIdx * rowStride + j * PER_VEG_NUM, yReg, preg);
+            Reg::RegTensor<half> yReg;
+            Reg::Cast<half, float, CAST_F32_F16>(yReg, accReg, preg);
+            Reg::DataCopy<half, Reg::StoreDist::DIST_PACK_B32>(yOutAddr + rowIdx * rowStride + j * PER_VEG_NUM, yReg,
+                                                               preg);
         }
     }
 }
@@ -230,10 +226,10 @@ protected:
         l1Size_ = (tiling.l1Size > 0) ? static_cast<uint32_t>(tiling.l1Size) : 0U;
         kChunk_ = (tiling.kChunk > 0) ? static_cast<uint32_t>(tiling.kChunk) : 0U;
         useChunk_ = (kChunk_ >= gs_) && ((kChunk_ % gs_) == 0U) && ((k_ % kChunk_) == 0U);
-        n1Total_ = CeilDiv(n_, B_FRAC_N);
-        gt_ = CeilDiv(k_, gs_);
-        mt_ = CeilDiv(m_, tileM_);
-        nt_ = CeilDiv(n_, tileN_);
+        n1Total_ = ceil_div(n_, B_FRAC_N);
+        gt_ = ceil_div(k_, gs_);
+        mt_ = ceil_div(m_, tileM_);
+        nt_ = ceil_div(n_, tileN_);
         x1Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(x1GmAddr));
         x2Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(x2GmAddr));
         biasGm_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(biasGmAddr));
@@ -244,7 +240,7 @@ protected:
 
     __aicore__ inline void LoadX1ToL1(LocalTensor<int8_t> dst, uint32_t m0, uint32_t k0, uint32_t rows, uint32_t kAct)
     {
-        const uint32_t rowFracs = CeilDiv(rows, A_FRAC_M);
+        const uint32_t rowFracs = ceil_div(rows, A_FRAC_M);
         Nd2NzParams nd2nz;
         nd2nz.ndNum = 1;
         nd2nz.nValue = static_cast<uint16_t>(rows);
@@ -439,8 +435,8 @@ protected:
     {
         WaitFlag<HardEvent::V_MTE2>(evt);
         uint32_t winStart = (n_ >= tileN_) ? (n_ - tileN_) : 0U;
-        winStart = MinU(n0, winStart);
-        const uint32_t winLen = MinU(tileN_, n_ - winStart);
+        winStart = min(n0, winStart);
+        const uint32_t winLen = min(tileN_, n_ - winStart);
         biasOffset = n0 - winStart;
         DataCopyExtParams biasParams;
         biasParams.blockCount = 1;
@@ -470,8 +466,8 @@ protected:
     {
         WaitFlag<HardEvent::V_MTE2>(evt);
         uint32_t winStart = (n_ >= tileN) ? (n_ - tileN) : 0U;
-        winStart = MinU(n0, winStart);
-        const uint32_t winLen = MinU(tileN, n_ - winStart);
+        winStart = min(n0, winStart);
+        const uint32_t winLen = min(tileN, n_ - winStart);
         DataCopyExtParams biasParams;
         biasParams.blockCount = 1;
         biasParams.blockLen = static_cast<uint16_t>(winLen * sizeof(half));
@@ -569,8 +565,8 @@ protected:
 
     __aicore__ inline void InitTilePipeline(bool tryCacheA)
     {
-        mt_ = CeilDiv(m_, TileM());
-        nt_ = CeilDiv(n_, TileN());
+        mt_ = ceil_div(m_, TileM());
+        nt_ = ceil_div(n_, TileN());
         aCached_ = tryCacheA && CanCacheA();
         useNBlock_ = kPipeline && useChunk_ && !aCached_;
         InitBuffers();
@@ -761,11 +757,11 @@ protected:
         }
         const uint32_t m0 = mt * TileM();
         const uint32_t n0 = nt * TileN();
-        const uint32_t mAct = MinU(TileM(), m_ - m0);
-        const uint32_t nAct = MinU(TileN(), n_ - n0);
-        const uint32_t tAct = CeilDiv(nAct, B_FRAC_N);
+        const uint32_t mAct = min(TileM(), m_ - m0);
+        const uint32_t nAct = min(TileN(), n_ - n0);
+        const uint32_t tAct = ceil_div(nAct, B_FRAC_N);
         const uint32_t nFracAligned = tAct * B_FRAC_N;
-        const uint32_t rowFracs = CeilDiv(mAct, A_FRAC_M);
+        const uint32_t rowFracs = ceil_div(mAct, A_FRAC_M);
         const uint32_t mFracAligned = rowFracs * A_FRAC_M;
         const uint32_t jMax = gs_ / B_FRAC_K;
         const uint32_t tFracs = TileN() / B_FRAC_N;
@@ -792,7 +788,7 @@ protected:
         for (uint32_t g = 0; g < gt_; ++g) {
             const uint32_t p = g % 2U;
             const uint32_t k0 = g * gs_;
-            const uint32_t kAct = MinU(gs_, k_ - k0);
+            const uint32_t kAct = min(gs_, k_ - k0);
             const uint32_t kFracs = kAct / A_FRAC_K;
             const uint32_t jTotal = kAct / B_FRAC_K;
             const uint32_t j0 = g * jMax;
@@ -882,11 +878,11 @@ protected:
     {
         const uint32_t m0 = mt * TileM();
         const uint32_t n0 = nt * TileN();
-        const uint32_t mAct = MinU(TileM(), m_ - m0);
-        const uint32_t nAct = MinU(TileN(), n_ - n0);
-        const uint32_t tAct = CeilDiv(nAct, B_FRAC_N);
+        const uint32_t mAct = min(TileM(), m_ - m0);
+        const uint32_t nAct = min(TileN(), n_ - n0);
+        const uint32_t tAct = ceil_div(nAct, B_FRAC_N);
         const uint32_t nFracAligned = tAct * B_FRAC_N;
-        const uint32_t rowFracs = CeilDiv(mAct, A_FRAC_M);
+        const uint32_t rowFracs = ceil_div(mAct, A_FRAC_M);
         const uint32_t mFracAligned = rowFracs * A_FRAC_M;
         const uint32_t jMax = gs_ / B_FRAC_K;
         const uint32_t tFracs = TileN() / B_FRAC_N;
@@ -942,7 +938,7 @@ protected:
         uint32_t biasOffset = 0;
         if (hasBias_) {
             const uint32_t bWinStart = (n_ >= TileN()) ? (n_ - TileN()) : 0U;
-            biasOffset = n0 - MinU(n0, bWinStart);
+            biasOffset = n0 - min(n0, bWinStart);
             // bias 双槽：当前 tile 用 ppN，下一 tile 预取到 1-ppN（item4）。
             if (!biasCarry_) {
                 PrefetchBiasToUb(biasUb_.Get<half>()[ppN * TileN()], n0, TileN(), EVT_BIAS + ppN);
@@ -957,7 +953,7 @@ protected:
         for (uint32_t g = 0; g < gt_; ++g) {
             const uint32_t p = g & 1U;
             const uint32_t k0 = g * gs_;
-            const uint32_t kAct = MinU(gs_, k_ - k0);
+            const uint32_t kAct = min(gs_, k_ - k0);
             const uint32_t kFracs = kAct / A_FRAC_K;
             const uint32_t aSlotL1 = aCached_ ? (g * gs_ * TileM()) : (p * gs_ * TileM());
             const uint32_t kc = useChunk_ ? (g / bGroupLoops) : g;
@@ -990,7 +986,7 @@ protected:
                 if (kcNext < k_ / bChunk) {
                     const uint32_t nbSlot = kcNext & 1U;
                     const uint32_t nbOff = useChunk_ ? (nbSlot * bChunkSlotBytes) : (nbSlot * bGroupStep);
-                    const uint32_t jFracNext = MinU(bChunk, k_ - kcNext * bChunk) / B_FRAC_K;
+                    const uint32_t jFracNext = min(bChunk, k_ - kcNext * bChunk) / B_FRAC_K;
                     WaitFlag<HardEvent::M_MTE2>(EVT_L0B_FREE + nbSlot);
                     LoadX2GMToL0B(bL0, nbOff, kcNext * bChunkFracs, n0 / B_FRAC_N, tAct, jFracNext);
                     SetFlag<HardEvent::MTE2_M>(EVT_B_READY + nbSlot);
@@ -1037,8 +1033,8 @@ protected:
         // 跨 tile 预取下一个 N tile 的第 0 个 K1 段 B 与 x2_scale（item5）。
         if (nt + 1U < nt_) {
             const uint32_t n0n = (nt + 1U) * TileN();
-            const uint32_t nActN = MinU(TileN(), n_ - n0n);
-            const uint32_t tActN = CeilDiv(nActN, B_FRAC_N);
+            const uint32_t nActN = min(TileN(), n_ - n0n);
+            const uint32_t tActN = ceil_div(nActN, B_FRAC_N);
             WaitFlag<HardEvent::M_MTE2>(EVT_L0B_FREE);
             LoadX2GMToL0B(bL0, 0U, 0U, n0n / B_FRAC_N, tActN, bChunkFracs);
             SetFlag<HardEvent::MTE2_M>(EVT_B_READY);
@@ -1080,11 +1076,11 @@ protected:
         const uint32_t bGroupLoops = bChunk / gs_;
         const uint32_t chunkScaleElems = bGroupLoops * TileN();
         const uint32_t cSlotElems = TileM() * TileN();
-        const uint32_t nChunk = CeilDiv(k_, bChunk); // !useChunk 时含尾组
+        const uint32_t nChunk = ceil_div(k_, bChunk); // !useChunk 时含尾组
         const uint32_t aL0SlotBytes = TileM() * gs_;
         const uint32_t m0 = 0U;
-        const uint32_t mAct = MinU(TileM(), m_);
-        const uint32_t rowFracs = CeilDiv(mAct, A_FRAC_M);
+        const uint32_t mAct = min(TileM(), m_);
+        const uint32_t rowFracs = ceil_div(mAct, A_FRAC_M);
         const uint32_t mFracAligned = rowFracs * A_FRAC_M;
         const uint32_t eltC0Stride = mFracAligned;
 
@@ -1133,15 +1129,15 @@ protected:
         for (uint32_t nt = 0; nt < nt_; ++nt) {
             const uint32_t ppN = nt & 1U;
             const uint32_t n0 = nt * TileN();
-            const uint32_t nAct = MinU(TileN(), n_ - n0);
-            const uint32_t tAct = CeilDiv(nAct, B_FRAC_N);
+            const uint32_t nAct = min(TileN(), n_ - n0);
+            const uint32_t tAct = ceil_div(nAct, B_FRAC_N);
             const uint32_t nFracAligned = tAct * B_FRAC_N;
             const uint32_t bGroupStepBytes = (gs_ / B_FRAC_K) * tAct * B_FRAC_BYTES;
             FixpipeParamsArch31<CO2Layout::ROW_MAJOR> fixParams = MakeFixpipe(mAct, nAct, mFracAligned, TileN());
             WaitFlag<HardEvent::MTE3_V>(EVT_YOUT + ppN); // 上上一次结果已搬出
 
             for (uint32_t kc = 0; kc < nChunk; ++kc) {
-                const uint32_t jFrac = MinU(bChunk, k_ - kc * bChunk) / B_FRAC_K;
+                const uint32_t jFrac = min(bChunk, k_ - kc * bChunk) / B_FRAC_K;
                 WaitFlag<HardEvent::M_MTE2>(EVT_L0B_FREE + ppK1);
                 LoadX2GMToL0B(bL0, ppK1 * bChunkSlotBytes, kc * bChunkFracs, n0 / B_FRAC_N, tAct, jFrac);
                 SetFlag<HardEvent::MTE2_M>(EVT_B_READY + ppK1);
@@ -1155,7 +1151,7 @@ protected:
                     const uint32_t g = kc * bGroupLoops + i0;
                     const uint32_t par = g & 1U;
                     const uint32_t k0 = g * gs_;
-                    const uint32_t kAct = MinU(gs_, k_ - k0);
+                    const uint32_t kAct = min(gs_, k_ - k0);
                     const uint32_t kFracs = kAct / A_FRAC_K;
                     const uint32_t aSlot = aCached_ ? (g * gs_ * TileM()) : (par * gs_ * TileM());
                     const uint32_t bSlot = ppK1 * bChunkSlotBytes + i0 * bGroupStepBytes;
@@ -1207,7 +1203,7 @@ protected:
             uint32_t biasOffset = 0U;
             if (hasBias_) {
                 const uint32_t bWinStart = (n_ >= TileN()) ? (n_ - TileN()) : 0U;
-                biasOffset = n0 - MinU(n0, bWinStart);
+                biasOffset = n0 - min(n0, bWinStart);
                 PrefetchBiasToUb(biasUb_.Get<half>()[ppN * TileN()], n0, TileN(), EVT_BIAS + ppN);
                 WaitFlag<HardEvent::MTE2_V>(EVT_BIAS + ppN);
             }
@@ -1289,7 +1285,7 @@ protected:
         } else {
             // NZ 输出：dstStride 为 n1 块步长（元素），与 eltwise 的 C0 步长一致。
             constexpr uint32_t kCube = 16U;
-            const uint32_t mAligned = CeilDiv(mAct, kCube) * kCube;
+            const uint32_t mAligned = ceil_div(mAct, kCube) * kCube;
             FixpipeParamsArch31<CO2Layout::NZ> params = MakeFixpipeArch<CO2Layout::NZ>(fixParams, eltwiseOp);
             params.dstStride = mAligned * kCube;
             Fixpipe<half, int32_t, CFG_NZ>(accDst, cSlot, params);
@@ -1320,9 +1316,9 @@ protected:
 
     __aicore__ inline void ProcessNBlock(uint32_t nb)
     {
-        const uint32_t tCount = MinU(2U, nt_ - nb * 2U);
+        const uint32_t tCount = min(2U, nt_ - nb * 2U);
         const uint32_t nStart = nb * 2U * TileN();
-        const uint32_t totalCols = MinU(tCount * TileN(), n_ - nStart);
+        const uint32_t totalCols = min(tCount * TileN(), n_ - nStart);
         const uint32_t aL0GroupBytes = TileM() * gs_;
         const uint32_t bChunkFracs = kChunk_ / B_FRAC_K;
         const uint32_t bChunkSlotBytes = (kChunk_ / B_FRAC_K) * (TileN() / B_FRAC_N) * B_FRAC_BYTES;
@@ -1359,8 +1355,8 @@ protected:
         FixpipeParamsArch31<CO2Layout::ROW_MAJOR> pfixT[2U];
         for (uint32_t t = 0; t < tCount; ++t) {
             const uint32_t n0t = (nb * 2U + t) * TileN();
-            const uint32_t nActt = MinU(TileN(), n_ - n0t);
-            const uint32_t tActt = CeilDiv(nActt, B_FRAC_N);
+            const uint32_t nActt = min(TileN(), n_ - n0t);
+            const uint32_t tActt = ceil_div(nActt, B_FRAC_N);
             n0Tile[t] = n0t;
             nActTile[t] = nActt;
             tActTile[t] = tActt;
@@ -1551,7 +1547,7 @@ public:
                                 const QuantBatchMatmulV4Arch31TilingData& tiling)
     {
         InitCommon(x1GmAddr, x2GmAddr, biasGmAddr, x1ScaleGmAddr, x2ScaleGmAddr, yGmAddr, tiling);
-        nt_ = CeilDiv(n_, M1_TILE_N);
+        nt_ = ceil_div(n_, M1_TILE_N);
         kOverL0a_ = (k_ > M1_K_L0A_LIMIT);
         l1kEff_ = (tiling.kChunk > 0) ? static_cast<uint32_t>(tiling.kChunk) : L1_K_M1;
         if (l1kEff_ < gs_ || (k_ % l1kEff_) != 0U || (l1kEff_ % gs_) != 0U) {
@@ -1583,9 +1579,9 @@ public:
         }
 
         {
-            const uint32_t firstNAct = MinU(M1_TILE_N, n_);
+            const uint32_t firstNAct = min(M1_TILE_N, n_);
             WaitFlag<HardEvent::M_MTE2>(EVT_NV_L1AB);
-            LoadX2GMToL0B(bBufL0_.Get<int8_t>(), 0U, 0U, 0U, CeilDiv(firstNAct, B_FRAC_N), l1kEff_ / B_FRAC_K);
+            LoadX2GMToL0B(bBufL0_.Get<int8_t>(), 0U, 0U, 0U, ceil_div(firstNAct, B_FRAC_N), l1kEff_ / B_FRAC_K);
             SetFlag<HardEvent::MTE2_M>(EVT_NV_L1AB);
             LoadDeqScaleForNTile(0U, 0U, firstNAct);
         }
@@ -1593,7 +1589,7 @@ public:
         for (uint32_t nt = 0; nt < nt_; ++nt) {
             const uint32_t slot = nt % 2U;
             const uint32_t n0 = nt * M1_TILE_N;
-            const uint32_t nAct = MinU(M1_TILE_N, n_ - n0);
+            const uint32_t nAct = min(M1_TILE_N, n_ - n0);
             WaitFlag<HardEvent::MTE2_FIX>((slot == 0U) ? EVT_NV_L1 : EVT_NV_L1_PONG);
             const bool hasNextTile = (nt + 1U < nt_);
             uint32_t nextT0 = 0;
@@ -1601,7 +1597,7 @@ public:
             if (hasNextTile) {
                 const uint32_t nextSlot = (nt + 1U) % 2U;
                 const uint32_t nNext = (nt + 1U) * M1_TILE_N;
-                const uint32_t nNextAct = MinU(M1_TILE_N, n_ - nNext);
+                const uint32_t nNextAct = min(M1_TILE_N, n_ - nNext);
                 if (nt != 0U) {
                     WaitFlag<HardEvent::FIX_MTE2>((nextSlot == 0U) ? EVT_NV_DEQ_REL : EVT_NV_DEQ_REL_PONG);
                 }
@@ -1611,7 +1607,7 @@ public:
                                      SlotEvt(EVT_NV_BIAS, EVT_NV_BIAS_PONG, nextSlot));
                 }
                 nextT0 = nNext / B_FRAC_N;
-                nextTAct = CeilDiv(nNextAct, B_FRAC_N);
+                nextTAct = ceil_div(nNextAct, B_FRAC_N);
             }
             ProcessNTile(nt, n0, nAct, hasNextTile, nextT0, nextTAct, slot, nt == 0U);
         }
@@ -1754,7 +1750,7 @@ protected:
                                         uint32_t nextTAct, uint32_t slot, bool firstTile)
     {
         const uint32_t t0 = n0 / B_FRAC_N;
-        const uint32_t tAct = CeilDiv(nAct, B_FRAC_N);
+        const uint32_t tAct = ceil_div(nAct, B_FRAC_N);
         const uint32_t nFracAligned = tAct * B_FRAC_N;
         const uint32_t jTotalL1 = l1kEff_ / B_FRAC_K;
         const uint32_t sliceElems = A_FRAC_M * M1_TILE_N;
@@ -1891,7 +1887,7 @@ protected:
         if (hasBias_) {
             WaitFlag<HardEvent::MTE2_V>(biasEvt);
             uint32_t winStart = (n_ >= M1_TILE_N) ? (n_ - M1_TILE_N) : 0U;
-            winStart = MinU(n0, winStart);
+            winStart = min(n0, winStart);
             biasOffset = n0 - winStart;
         }
         Epilogue(acc, x1ScaleUb_.Get<float>(), biasUb_[slot].Get<half>(), yOut, 1U, nAct, M1_TILE_N, hasBias_,

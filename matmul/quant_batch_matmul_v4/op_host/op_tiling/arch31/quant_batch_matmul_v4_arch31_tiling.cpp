@@ -15,12 +15,15 @@
 
 #include "quant_batch_matmul_v4_arch31_tiling.h"
 
+#include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "util/math_util.h"
 
 #include "../../../op_kernel/arch31/quant_batch_matmul_v4_tiling_data.h"
 #include "../../../op_kernel/arch31/quant_batch_matmul_v4_arch31_constants.h"
@@ -83,13 +86,46 @@ bool IsFractalZ(const T* desc)
     return fmt == ge::FORMAT_FRACTAL_Z;
 }
 
-int64_t Min64(int64_t a, int64_t b) { return (a < b) ? a : b; }
+int64_t GeneralUbBytes(int64_t tileM, int64_t tileN)
+{
+    return tileM * tileN * UB_BYTES_PER_ELEM + tileM * static_cast<int64_t>(sizeof(float)) + UB_FIXED_EXTRA_BYTES;
+}
 
-int64_t Abs64(int64_t v) { return (v < 0) ? -v : v; }
+int64_t GeneralL1Bytes(int64_t tileM, int64_t tileN, int64_t groupSize, int64_t kChunk)
+{
+    const int64_t aBytes = 2 * tileM * groupSize;
+    const int64_t bBytes = 2 * Ops::Base::CeilDiv(groupSize, static_cast<int64_t>(B_FRAC_K)) *
+                           Ops::Base::CeilDiv(tileN, static_cast<int64_t>(B_FRAC_N)) * B_FRAC_BYTES;
+    const int64_t scaleRows = (kChunk > 0) ? Ops::Base::CeilDiv(kChunk, groupSize) : 1;
+    const int64_t sBytes = 2 * scaleRows * tileN * static_cast<int64_t>(sizeof(uint64_t));
+    const int64_t oBytes = 2 * tileM * tileN * static_cast<int64_t>(sizeof(uint16_t));
+    return aBytes + bBytes + sBytes + oBytes;
+}
+
+int64_t GeneralL0aBytes(int64_t tileM, int64_t groupSize) { return tileM * groupSize; }
+
+int64_t GeneralL0bBytes(int64_t tileN, int64_t groupSize)
+{
+    return Ops::Base::CeilDiv(groupSize, static_cast<int64_t>(B_FRAC_K)) *
+           Ops::Base::CeilDiv(tileN, static_cast<int64_t>(B_FRAC_N)) * B_FRAC_BYTES;
+}
+
+int64_t GeneralL0cBytes(int64_t tileM, int64_t tileN) { return tileM * tileN * static_cast<int64_t>(sizeof(int32_t)); }
+
+int64_t M1UbBytes(int64_t tileN)
+{
+    return A_FRAC_M * tileN * 12 + A_FRAC_M * static_cast<int64_t>(sizeof(float)) + 2 * UB_FIXED_EXTRA_BYTES;
+}
+
+int64_t M1L1Bytes(int64_t k, int64_t groupNum, int64_t tileN)
+{
+    return k * A_FRAC_M + 2 * groupNum * tileN * static_cast<int64_t>(sizeof(uint64_t)) +
+           2 * A_FRAC_M * tileN * static_cast<int64_t>(sizeof(uint16_t));
+}
 
 PlatformCaps QueryCaps(gert::TilingContext* context)
 {
-    PlatformCaps caps{UB_SAFE_BYTES, L1_DEFAULT_BYTES, L0A_DEFAULT_BYTES, L0B_DEFAULT_BYTES, L0C_DEFAULT_BYTES};
+    PlatformCaps caps{0, 0, 0, 0, 0};
     auto* platformInfo = context->GetPlatformInfo();
     if (platformInfo == nullptr) {
         return caps;
@@ -97,29 +133,19 @@ PlatformCaps QueryCaps(gert::TilingContext* context)
     platform_ascendc::PlatformAscendC ascendcPlatform(platformInfo);
     uint64_t size = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, size);
-    if (size > 0) {
-        caps.ub = Min64(static_cast<int64_t>(size), UB_SAFE_BYTES);
-    }
+    caps.ub = static_cast<int64_t>(size);
     size = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, size);
-    if (size > 0) {
-        caps.l1 = static_cast<int64_t>(size);
-    }
+    caps.l1 = static_cast<int64_t>(size);
     size = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, size);
-    if (size > 0) {
-        caps.l0a = static_cast<int64_t>(size);
-    }
+    caps.l0a = static_cast<int64_t>(size);
     size = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, size);
-    if (size > 0) {
-        caps.l0b = static_cast<int64_t>(size);
-    }
+    caps.l0b = static_cast<int64_t>(size);
     size = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, size);
-    if (size > 0) {
-        caps.l0c = static_cast<int64_t>(size);
-    }
+    caps.l0c = static_cast<int64_t>(size);
     return caps;
 }
 
@@ -138,10 +164,10 @@ TileShape SelectGeneralTile(const PlatformCaps& caps, int64_t m, int64_t n, int6
     TileShape best{0, 0};
     int64_t bestScore = -1;
     int64_t bestCost = 0;
-    const int64_t mAlign = AlignUp64(m, A_FRAC_M);
-    const int64_t nAlign = AlignUp64(n, B_FRAC_N);
-    const int64_t maxM = Min64((forcedM > 0) ? forcedM : TILE_M_MAX, mAlign);
-    const int64_t maxN = Min64(TILE_N_MAX, nAlign);
+    const int64_t mAlign = Ops::Base::CeilAlign(m, static_cast<int64_t>(A_FRAC_M));
+    const int64_t nAlign = Ops::Base::CeilAlign(n, static_cast<int64_t>(B_FRAC_N));
+    const int64_t maxM = std::min((forcedM > 0) ? forcedM : TILE_M_MAX, mAlign);
+    const int64_t maxN = std::min(TILE_N_MAX, nAlign);
     for (int64_t tileM = A_FRAC_M; tileM <= maxM; tileM += A_FRAC_M) {
         if (forcedM > 0 && tileM != forcedM) {
             continue;
@@ -151,7 +177,7 @@ TileShape SelectGeneralTile(const PlatformCaps& caps, int64_t m, int64_t n, int6
                 continue;
             }
             const int64_t score = tileM * tileN;
-            const int64_t cost = Abs64(tileM - TILE_M_PREFER) + Abs64(tileN - TILE_N_PREFER);
+            const int64_t cost = std::abs(tileM - TILE_M_PREFER) + std::abs(tileN - TILE_N_PREFER);
             if ((score > bestScore) || (score == bestScore && cost < bestCost)) {
                 bestScore = score;
                 bestCost = cost;
@@ -317,7 +343,7 @@ ge::graphStatus QuantBatchMatmulV4Arch31Tiling(gert::TilingContext* context)
         VECTOR_INNER_ERR_REPORT_TILIING(opName, "arch31 s8s4 requires x1_scale numel %ld == M %ld", x1ScaleNums, m),
         return ge::GRAPH_FAILED);
 
-    const int64_t groupNum = CeilDiv64(kFromX1, groupSize);
+    const int64_t groupNum = Ops::Base::CeilDiv(kFromX1, groupSize);
     const auto& x2ScaleDims = x2ScaleShape->GetStorageShape();
     OP_TILING_CHECK(x2ScaleDims.GetDimNum() != 2U || x2ScaleDims.GetDim(0) != groupNum || x2ScaleDims.GetDim(1) != n,
                     VECTOR_INNER_ERR_REPORT_TILIING(
@@ -359,6 +385,9 @@ ge::graphStatus QuantBatchMatmulV4Arch31Tiling(gert::TilingContext* context)
                     return ge::GRAPH_FAILED);
 
     const PlatformCaps caps = QueryCaps(context);
+    OP_TILING_CHECK(caps.ub <= 0 || caps.l1 <= 0 || caps.l0a <= 0 || caps.l0b <= 0 || caps.l0c <= 0,
+                    VECTOR_INNER_ERR_REPORT_TILIING(opName, "arch31 s8s4 failed to query platform buffer sizes"),
+                    return ge::GRAPH_FAILED);
     TileShape shape{0, 0};
     uint32_t tilingKey = TILING_KEY_GENERAL;
     int64_t kChunk = 0;
@@ -371,8 +400,8 @@ ge::graphStatus QuantBatchMatmulV4Arch31Tiling(gert::TilingContext* context)
         }
     }
     if (m == 64) {
-        const int64_t nAlign = AlignUp64(n, B_FRAC_N);
-        const int64_t tileN = Min64(static_cast<int64_t>(M1_TILE_N), nAlign);
+        const int64_t nAlign = Ops::Base::CeilAlign(n, static_cast<int64_t>(B_FRAC_N));
+        const int64_t tileN = std::min(static_cast<int64_t>(M1_TILE_N), nAlign);
         const int64_t m64Chunk = SelectKChunk(caps, kFromX1, groupSize);
         if (m64Chunk > 0 && GeneralTileFits(caps, 64, tileN, groupSize, m64Chunk)) {
             shape.tileM = 64;
