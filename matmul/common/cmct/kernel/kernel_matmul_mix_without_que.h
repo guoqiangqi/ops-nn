@@ -168,7 +168,7 @@ public:
             // AIV0 wait AIC FixPipe
             countId = count / COUNT_ID_MAX % COUNT_FLAG;
             AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId);
-            if (GetAicAivTaskRation() != 1U) {
+            if (GetAicAivTaskRation() == 2U) {
                 AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId + FLAG_ID_MAX);
             }
         }
@@ -187,7 +187,7 @@ public:
         countId = count / COUNT_ID_MAX % COUNT_FLAG;
         // Finish Fixpipe then Notify AIV0
         AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + countId);
-        if (GetAicAivTaskRation() != 1U) {
+        if (GetAicAivTaskRation() == 2U) {
             AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + countId + FLAG_ID_MAX);
         }
     }

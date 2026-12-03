@@ -605,7 +605,7 @@ public:
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
         uint64_t c0 = AscendC::AuxGetC0Size<C_T>();
         fixpipeParams.nSize = Cmct::Gemm::Align(baseN, c0);
-        const bool splitM = GetAicAivTaskRation() != 1U;
+        const bool splitM = GetAicAivTaskRation() == 2U;
         fixpipeParams.mSize = splitM ? Cmct::Gemm::Align(baseM, SPLIT_M_ALIGN) : baseM;
         bool need16Align = false;
         if constexpr (DispatchPolicy::enableGelu) {

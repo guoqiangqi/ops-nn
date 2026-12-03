@@ -23,7 +23,7 @@
 
 namespace FusedMatMulAdvanced {
 
-template <typename ElementType, uint64_t L0C2OUT_MODEL>
+template <typename ElementType, uint64_t L0C2OUT_MODEL = Blaze::Gemm::ND_ALIG_1V2_FIXPIPE>
 __aicore__ inline void FusedMatMulWithScaleAddAswBasicKernel(GM_ADDR x1Gm, GM_ADDR x2Gm, GM_ADDR x3Gm, GM_ADDR yGm,
                                                              GM_ADDR workspaceGm,
                                                              const FusedMatMulTilingData& tilingData)
