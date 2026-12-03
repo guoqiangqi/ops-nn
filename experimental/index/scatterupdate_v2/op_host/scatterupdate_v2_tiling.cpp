@@ -21,6 +21,7 @@
  * \brief
  */
 
+#include <limits>
 #include <string>
 
 #include "log/log.h"
@@ -94,7 +95,8 @@ static ge::graphStatus ScatterupdateV2TilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(updatesStorageShape.GetDimNum() == 0, OP_LOGE(context, "updates must have at least one dimension"),
                 return ge::GRAPH_FAILED);
     const int64_t updatesDim0 = updatesStorageShape.GetDim(0);
-    OP_CHECK_IF(updatesDim0 <= 0 || updatesStorageShape.GetShapeSize() <= 0,
+    const int64_t totalUpdatesNum = updatesStorageShape.GetShapeSize();
+    OP_CHECK_IF(updatesDim0 <= 0 || totalUpdatesNum <= 0,
                 OP_LOGE(context, "updates must not be empty"), return ge::GRAPH_FAILED);
     auto indicesShape = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
@@ -110,14 +112,26 @@ static ge::graphStatus ScatterupdateV2TilingFunc(gert::TilingContext* context)
                     context->GetNodeName(), "indices, updates", actualSizes.c_str(),
                     "indices count must not exceed updates.shape[0] to avoid out-of-bounds reads"),
                 return ge::GRAPH_FAILED);
-    uint32_t totalIndicesNum = static_cast<uint32_t>(totalIndicesSize);
-    uint32_t totalUpdatesNum = updatesStorageShape.GetShapeSize();
-    uint32_t stride = totalUpdatesNum / static_cast<uint32_t>(updatesDim0);
+    OP_CHECK_IF(totalIndicesSize > static_cast<int64_t>(std::numeric_limits<uint32_t>::max()),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "indices", actualSizes.c_str(),
+                    "indices count exceeds the kernel's 32-bit loop limit"),
+                return ge::GRAPH_FAILED);
+    const int64_t totalIndicesNum = totalIndicesSize;
+    const int64_t stride = totalUpdatesNum / updatesDim0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
     uint32_t typeLength = 0;
-    ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(1)->GetDataType(), typeLength);
-    ubSize = ubSize - totalIndicesNum * typeLength;
+    auto indicesDesc = context->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
+    ge::TypeUtils::GetDataTypeLength(indicesDesc->GetDataType(), typeLength);
+    const uint64_t indicesBufferSize = static_cast<uint64_t>(totalIndicesNum) * typeLength;
+    OP_CHECK_IF(indicesBufferSize > std::numeric_limits<uint32_t>::max(),
+                OP_LOGE(context, "indices buffer size exceeds the kernel's 32-bit copy limit"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(indicesBufferSize > ubSize,
+                OP_LOGE(context, "indices buffer size exceeds UB capacity"), return ge::GRAPH_FAILED);
+    ubSize -= indicesBufferSize;
     // 2. shapes & dtype
     int64_t totalIdx = 0;
     ge::DataType dataType;
@@ -203,9 +217,9 @@ static ge::graphStatus ScatterupdateV2TilingFunc(gert::TilingContext* context)
     tiling->finalSmallTileNum = static_cast<int64_t>(finalSmallTileNum);
     tiling->finalBigTileNum = static_cast<int64_t>(finalBigTileNum);
     tiling->tailBlockNum = static_cast<int64_t>(tailBlockNum);
-    tiling->totalIndicesNum = static_cast<int64_t>(totalIndicesNum);
-    tiling->totalUpdatesNum = static_cast<int64_t>(totalUpdatesNum);
-    tiling->stride = static_cast<int64_t>(stride);
+    tiling->totalIndicesNum = totalIndicesNum;
+    tiling->totalUpdatesNum = totalUpdatesNum;
+    tiling->stride = stride;
     context->SetBlockDim(finalCoreNum);
     return ge::GRAPH_SUCCESS;
 }
