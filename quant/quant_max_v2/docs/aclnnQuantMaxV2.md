@@ -298,14 +298,14 @@ aclnnStatus aclnnQuantMaxV2(
       </tr>
       <tr>
         <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
-        <td>161002</td>
+        <td rowspan="12">161002</td>
         <td><code>x</code> 或 <code>amaxOut</code> 的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
         <td><code>xScaleOptional</code> 的数据类型非 FLOAT32、<code>groupListOptional</code> 的数据类型非 INT64。</td>
       </tr>
       <tr>
-        <td><code>amaxOut</code> 为 <code>nullptr</code>，或 <code>amaxOut</code> 的 shape 不为 <code>[numGroups]</code>（Per-Tensor 为 <code>[1]</code>）。</td>
+        <td><code>amaxOut</code> 的 shape 不为 <code>[numGroups]</code>（Per-Tensor 为 <code>[1]</code>）。</td>
       </tr>
       <tr>
         <td><code>amaxOut</code> 的数据类型与 <code>x</code> 不一致。</td>
