@@ -11,9 +11,6 @@
 |  <term>Atlas推理系列产品</term>     |     √    |
 |  <term>Atlas训练系列产品</term>    |     √    |
 
-> 说明：
-> - Ascend 950PR/950DT 及 Ascend 960 系列产品由本仓 Ascend C 实现提供（对应 def.cpp 注册的 ascend950/ascend350/ascend960dt/ascend960pr）；Atlas A3/A2、Atlas推理/训练系列产品由 canndev TBE 实现承接；Atlas 200I/500 A2 无对应二进制配置，不支持。
-
 ## 功能说明
 
 - 算子功能：计算SmoothL1损失函数。
