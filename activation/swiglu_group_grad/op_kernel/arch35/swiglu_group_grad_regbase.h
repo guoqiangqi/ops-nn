@@ -1747,7 +1747,12 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         return;
     }
 
+    constexpr int64_t MTE3_COVER_ELEMENTS = DATA_COPY_ALIGNMENT_BYTES / static_cast<int64_t>(sizeof(DataType));
     int64_t reservedHidden = GetUltraWideReservedHidden();
+    if (reservedHidden > hiddenSize_) {
+        reservedHidden = hiddenSize_;
+    }
+    reservedHidden += MTE3_COVER_ELEMENTS;
     if (reservedHidden > hiddenSize_) {
         reservedHidden = hiddenSize_;
     }
@@ -2081,12 +2086,21 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
     LocalTensor<DataType> gradXLocal = gradXQueue_.DeQue<DataType>();
 
     // The gate prefix is reserved for FP32 subtree partials until the second
-    // SyncAll. No MTE3 write is issued to that region in phase one.
+    // SyncAll. No MTE3 write is issued to that region in phase one. For a
+    // straddler, round the skipped head up to the MTE3 UB alignment; the few
+    // elements given up here are recomputed by the phase-two prefix.
+    constexpr int64_t MTE3_ALIGN_ELEMENTS = DATA_COPY_ALIGNMENT_BYTES / static_cast<int64_t>(sizeof(DataType));
     int64_t skippedGateElements = 0;
     if (chunkOffset < reservedHidden) {
         skippedGateElements = reservedHidden - chunkOffset;
         if (skippedGateElements > chunkElementCount) {
             skippedGateElements = chunkElementCount;
+        } else if (skippedGateElements < chunkElementCount) {
+            skippedGateElements = (skippedGateElements + MTE3_ALIGN_ELEMENTS - 1) / MTE3_ALIGN_ELEMENTS *
+                                  MTE3_ALIGN_ELEMENTS;
+            if (skippedGateElements > chunkElementCount) {
+                skippedGateElements = chunkElementCount;
+            }
         }
     }
     int64_t copiedGateElements = chunkElementCount - skippedGateElements;
