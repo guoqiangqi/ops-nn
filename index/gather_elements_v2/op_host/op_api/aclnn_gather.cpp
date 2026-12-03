@@ -185,6 +185,14 @@ static aclnnStatus CheckParams(const aclTensor* self, const int64_t dim, const a
     // 3. 检查shape是否满足约束
     CHECK_RET(CheckShape(self, dim, index, out), ACLNN_ERR_PARAM_INVALID);
 
+    // 4. FLOAT8_E8M0 非连续场景校验：ViewCopy 不支持该数据类型
+    if (self->GetDataType() == DataType::DT_FLOAT8_E8M0 &&
+        (!IsContiguous(self) || !IsContiguous(index) || !IsContiguous(out))) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "aclnnGather: non-contiguous tensors are not supported with FLOAT8_E8M0.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
     return ACLNN_SUCCESS;
 }
 
