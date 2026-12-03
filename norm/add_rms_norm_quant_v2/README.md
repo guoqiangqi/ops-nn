@@ -215,7 +215,7 @@
 ## 约束说明
 
 - <term>Ascend 950PR&950DT系列产品</term>的ACLNN接口要求非空指针Tensor的rank为1–8，实际维长不大于INT32_MAX；图模式运行时rank不大于8。`gamma`对应完整归一化尾轴。历史`[1,N]` gamma/beta别名的兼容处理属于ACLNN接口，不改变图模式的尾轴归约规则。
-- <term>Ascend 950PR&950DT系列产品</term>的ACLNN接口要求`xOut`为非空指针；`rmsNormOut`为可选输出，与`betaOptional`相互独立。图模式通过`output_res`决定是否输出`resOut`；`resOut`是加偏置、量化之前的归一化结果。`scales2`或`zero_points2`任一存在时启用第二路量化；两者均缺省时，图模式的`y2`为无效占位输出：`x1`为空Tensor时shape为`[0]`，非空时shape为`[1]`，ACLNN的`y2Out`不写入有效量化结果，不应参与数值比对。
+- <term>Ascend 950PR&950DT系列产品</term>的ACLNN接口要求`xOut`为非空指针；`rmsNormOut`为可选输出，与`betaOptional`相互独立。图模式通过`output_res`决定是否输出`resOut`；`resOut`是加偏置、量化之前的归一化结果。`scales2`或`zero_points2`任一存在时启用第二路量化；两者均缺省时，图模式的`y2`为shape `[1]`的无效占位输出，ACLNN的`y2Out`不写入有效量化结果，不应参与数值比对。
 - GE图定义中未知维用`-1`、未知rank用`[-2]`表示，执行前必须具体化并满足对应产品的shape约束；ACLNN接口只接收具体的Tensor描述。<term>Ascend 950PR&950DT系列产品</term>图模式按连续ND存储处理；ACLNN支持参数表中的非连续输入、输出视图，由接口连续化输入并回写启用的输出。
 - <term>Ascend 950PR&950DT系列产品</term>支持shape合法的空Tensor，不执行元素计算，输出保留形状推导结果。
 

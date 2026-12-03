@@ -362,8 +362,6 @@ aclnnStatus aclnnAddRmsNormQuant(
 
 ## Constraints
 
-When both `scales2Optional` and `zeroPoints2Optional` are null, the second quantization path is disabled. The caller-provided ACLNN `y2Out` must still satisfy the shape and dtype constraints in Parameters, but no valid quantization result is written. In graph mode, the placeholder `y2` has shape `[0]` when `x1` is empty and `[1]` otherwise.
-
 - Each dimension size of the shapes of parameters `x1`, `x2`, `gamma`, `scales1`, `scales2Optional`, `zeroPoints1Optional`, `zeroPoints2Optional`, `y1Out`, `y2Out`, and `xOut` must not be greater than the INT32 maximum value 2147483647.
 
 <!-- npu="950" id13 -->
