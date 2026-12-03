@@ -38,7 +38,7 @@
 | s | 输入（可选） | 逐行缩放因子，形状 (S,)。 | 与 x 一致 | ND |
 | indices | 输入 | 目标行索引，形状 (S,)，取值范围 [0, D)。 | INT32 | ND |
 | sort_idx | 输入 | `argsort(indices)` 的结果，形状 (S,)。 | INT32 | ND |
-| valid_token_num | 输入（可选） | 有效 token 数量，形状 (1,)。提供时仅处理前 `valid_token_num` 个行。 | INT32 | ND |
+| valid_token_num | 输入（可选） | 有效 token 数量，形状 (1,)。提供时仅处理前 `valid_token_num` 个行；运行时会将其限制在 [0, S] 范围内。 | INT32 | ND |
 | use_high_precision | 属性 | 是否使用高精度模式（FP32 下完成缩放和累加后再转回原精度）。默认 `false`。 | BOOL | - |
 
 ## 约束说明
@@ -46,6 +46,7 @@
 - `x`、`y` 的 dtype 必须一致（BFLOAT16 或 FLOAT16），输出与 `y` 一致。
 - `x`、`y` 的 `dim[1]`（即隐藏维度 H）必须相同。
 - `x`、`indices`、`sort_idx` 的 `dim[0]` 必须相同。
+- `valid_token_num` 的运行时值小于 0 时按 0 处理，大于 `x.shape[0]` 时按 `x.shape[0]` 处理。
 - 若提供 `s`，其 dtype 必须与 `x` 一致，且 `dim[0]` 等于 `x` 的 `dim[0]`。
 - `x` 和 `y` 必须为 2 维张量，`indices`、`sort_idx` 必须为 1 维张量。
 - 隐藏维度 H 需满足：`align(H) * (element_size * 3 + 4 * 3) + 32 <= 180KB`（受 UB 容量限制，其中 `align(H)` 为 H 按 32 字节对齐后的元素个数，`element_size` 为 2 字节）。

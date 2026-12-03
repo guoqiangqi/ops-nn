@@ -23,6 +23,21 @@ protected:
     static void SetUpTestCase() { std::cout << "l2_npu_scatter_add_test SetUp" << std::endl; }
 
     static void TearDownTestCase() { std::cout << "l2_npu_scatter_add_test TearDown" << std::endl; }
+
+    static void RunValidTokenNumCase(int validTokenNum)
+    {
+        auto x_desc = TensorDesc({2, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+        auto y_desc = TensorDesc({2, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+        auto indices_desc = TensorDesc({2}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 2);
+        auto sort_idx_desc = TensorDesc({2}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 2);
+        auto valid_desc = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int>{validTokenNum});
+
+        auto ut = OP_API_UT(aclnnNpuScatterAdd,
+                            INPUT(x_desc, y_desc, nullptr, indices_desc, sort_idx_desc, valid_desc, false), OUTPUT());
+
+        uint64_t workspace_size = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+    }
 };
 
 // x为空指针
@@ -122,6 +137,14 @@ TEST_F(l2_npu_scatter_add_test, case_float16_no_scale_with_valid)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
+
+TEST_F(l2_npu_scatter_add_test, case_valid_token_num_above_rows) { RunValidTokenNumCase(3); }
+
+TEST_F(l2_npu_scatter_add_test, case_valid_token_num_negative) { RunValidTokenNumCase(-1); }
+
+TEST_F(l2_npu_scatter_add_test, case_valid_token_num_zero) { RunValidTokenNumCase(0); }
+
+TEST_F(l2_npu_scatter_add_test, case_valid_token_num_exact_rows) { RunValidTokenNumCase(2); }
 
 // x为fp32类型，不支持
 TEST_F(l2_npu_scatter_add_test, case_x_float32_invalid)

@@ -168,7 +168,7 @@ aclnnStatus aclnnNpuScatterAdd(
     <tr>
       <td class="tg-0pky">validTokenNum（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">有效token数量，提供时仅处理前validTokenNum个行。可选输入，不使用时传nullptr。</td>
+      <td class="tg-0pky">有效token数量，提供时仅处理前validTokenNum个行。运行时会将其限制在[0, x.shape[0]]范围内。可选输入，不使用时传nullptr。</td>
       <td class="tg-0pky">
         <ul>
           <li>必须为shape是(1,)的1维张量。</li>

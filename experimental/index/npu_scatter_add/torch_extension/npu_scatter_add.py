@@ -148,7 +148,8 @@ def npu_scatter_add(
     :param indices: 目标行索引, shape (S,), dtype 为 int32, 取值范围 [0, D)
     :param sort_idx: argsort(indices) 的结果, shape (S,), dtype 为 int32
     :param s: 可选的逐行缩放因子, shape (S,), dtype 与 x 一致
-    :param valid_token_num: 可选的有效 token 数, shape (1,), dtype 为 int32, 提供时仅处理前 valid_token_num 个行
+    :param valid_token_num: 可选的有效 token 数, shape (1,), dtype 为 int32, 运行时限制在 [0, x.shape[0]]
+        范围内
     :param use_high_precision: 是否使用高精度模式(FP32 下完成缩放和累加后再转回原精度), 默认 False
     :return: 累加后的 y(与输入 y 为同一张量)
     """

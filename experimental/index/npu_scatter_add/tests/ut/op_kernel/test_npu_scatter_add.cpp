@@ -110,8 +110,9 @@ protected:
     static void TearDownTestCase() { cout << "npu_scatter_add_test TearDown\n" << endl; }
 
     // 数据全部为小整数值，在fp16/bf16下均可精确表示，golden可按整数累加精确比对。
-    // x第i行所有元素为i+1，scale全1，y初始为0，indices[i] = (i * 7 + 3) % D。
-    static void RunTest(const NpuScatterAddTestParams& params, int tilingKey, int coreNum)
+    // x第i行所有元素为i+1，scale全1，y以7为初值，indices[i] = (i * 7 + 3) % D。
+    static void RunTest(const NpuScatterAddTestParams& params, int tilingKey, int coreNum,
+                        bool reuseWorkspaceWithNoValidRows = false)
     {
         const size_t kSysWorkspaceSize = 16 * 1024 * 1024 + 4096;
         const size_t kElemBytes = 2; // fp16/bf16
@@ -140,7 +141,9 @@ protected:
 
         // 构造host数据
         vector<uint16_t> xData(static_cast<size_t>(S * H));
-        vector<uint16_t> yData(static_cast<size_t>(D * H), 0);
+        vector<uint16_t> yData(static_cast<size_t>(D * H));
+        const uint16_t initialY = params.isBf16 ? FloatToBf16Bits(7.0f) : FloatToFp16Bits(7.0f);
+        fill(yData.begin(), yData.end(), initialY);
         vector<uint16_t> sData(static_cast<size_t>(S));
         vector<int32_t> indicesData(static_cast<size_t>(S));
         vector<int32_t> sortIdxData(static_cast<size_t>(S));
@@ -171,7 +174,9 @@ protected:
 
         // 配置Tiling参数
         NpuScatterAddTilingData* tilingData = reinterpret_cast<NpuScatterAddTilingData*>(tiling);
-        tilingData->totalRows = static_cast<uint32_t>(params.withValid ? params.validTokenNum : S);
+        // Tiling always describes the allocated x/indices/sort_idx row count. The device-side
+        // valid_token_num is intentionally varied independently to exercise kernel clamping.
+        tilingData->totalRows = static_cast<uint32_t>(S);
         tilingData->hiddenState = static_cast<uint32_t>(H);
         tilingData->alignHiddenState = alignH;
         tilingData->usedCoreNum = static_cast<uint32_t>(coreNum);
@@ -180,26 +185,40 @@ protected:
         // 执行Kernel
         ICPU_SET_TILING_KEY(tilingKey);
         AscendC::SetKernelMode(KernelMode::AIV_MODE);
-        ICPU_RUN_KF(npu_scatter_add, coreNum, xGM, yGM, sGM, indicesGM, sortIdxGM, validGM, yGM, workspace, tiling);
+        auto runKernel = [&]() {
+            ICPU_RUN_KF(npu_scatter_add, coreNum, xGM, yGM, sGM, indicesGM, sortIdxGM, validGM, yGM, workspace, tiling);
+        };
+        runKernel();
 
         // 计算golden：整数累加，与kernel逐位一致
-        const int64_t validRows = params.withValid ? params.validTokenNum : S;
-        vector<uint16_t> golden(static_cast<size_t>(D * H), 0);
+        const int64_t validRows = params.withValid ? max<int64_t>(0, min(params.validTokenNum, S)) : S;
+        vector<uint16_t> golden = yData;
         for (int64_t i = 0; i < validRows; i++) {
-            int64_t dst = indicesData[static_cast<size_t>(i)];
+            const int64_t srcIdx = sortIdxData[static_cast<size_t>(i)];
+            int64_t dst = indicesData[static_cast<size_t>(srcIdx)];
             for (int64_t j = 0; j < H; j++) {
                 size_t idx = static_cast<size_t>(dst * H + j);
                 float acc = params.isBf16 ? Bf16BitsToFloat(golden[idx]) : Fp16BitsToFloat(golden[idx]);
-                acc += static_cast<float>(i + 1); // scale全1
+                acc += static_cast<float>(srcIdx + 1); // scale全1
                 golden[idx] = params.isBf16 ? FloatToBf16Bits(acc) : FloatToFp16Bits(acc);
             }
         }
 
         // 比对结果
         vector<uint16_t> result(static_cast<size_t>(D * H), 0);
-        memcpy(result.data(), yGM, ySize);
-        for (size_t i = 0; i < result.size(); i++) {
-            EXPECT_EQ(result[i], golden[i]) << "index: " << i;
+        auto checkOutput = [&]() {
+            memcpy(result.data(), yGM, ySize);
+            for (size_t i = 0; i < result.size(); i++) {
+                EXPECT_EQ(result[i], golden[i]) << "index: " << i;
+            }
+        };
+        checkOutput();
+        if (reuseWorkspaceWithNoValidRows) {
+            for (int32_t validNum : {0, -1}) {
+                memcpy(validGM, &validNum, validSize);
+                runKernel();
+                checkOutput();
+            }
         }
 
         // 内存释放（顺序与分配相反）
@@ -246,6 +265,31 @@ TEST_F(npu_scatter_add_test, npu_scatter_add_kernel_test_fp16_valid_token_num)
     NpuScatterAddTestParams params = {
         .S = 16, .D = 8, .H = 32, .isBf16 = false, .withValid = true, .validTokenNum = 10};
     RunTest(params, 1, 8);
+}
+
+// Values outside [0, S] must not make the kernel read past sort_idx/indices or x.
+TEST_F(npu_scatter_add_test, npu_scatter_add_kernel_test_fp16_valid_token_num_above_rows)
+{
+    NpuScatterAddTestParams params = {.S = 5, .D = 1, .H = 32, .isBf16 = false, .withValid = true, .validTokenNum = 6};
+    RunTest(params, 1, 2, true);
+}
+
+TEST_F(npu_scatter_add_test, npu_scatter_add_kernel_test_fp16_valid_token_num_negative)
+{
+    NpuScatterAddTestParams params = {.S = 2, .D = 2, .H = 32, .isBf16 = false, .withValid = true, .validTokenNum = -1};
+    RunTest(params, 1, 2);
+}
+
+TEST_F(npu_scatter_add_test, npu_scatter_add_kernel_test_fp16_valid_token_num_zero)
+{
+    NpuScatterAddTestParams params = {.S = 2, .D = 2, .H = 32, .isBf16 = false, .withValid = true, .validTokenNum = 0};
+    RunTest(params, 1, 2);
+}
+
+TEST_F(npu_scatter_add_test, npu_scatter_add_kernel_test_fp16_valid_token_num_exact_rows)
+{
+    NpuScatterAddTestParams params = {.S = 2, .D = 2, .H = 32, .isBf16 = false, .withValid = true, .validTokenNum = 2};
+    RunTest(params, 1, 2);
 }
 
 // tilingKey 0: bf16 + scale（小规模数据，bf16整数精确表示范围）

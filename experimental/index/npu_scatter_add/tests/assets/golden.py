@@ -22,16 +22,17 @@ def _to_float32(tensor):
     return tensor.astype("float32")
 
 
-def _scatter_add_reference(x, y, s, indices, valid_rows):
+def _scatter_add_reference(x, y, s, indices, sort_idx, valid_rows):
     """按索引做fp32累加的高精度基准，返回fp32结果。"""
     result = _to_float32(y)
     x_f = _to_float32(x)
     for i in range(valid_rows):
-        dst = int(indices[i])
+        src_idx = int(sort_idx[i])
+        dst = int(indices[src_idx])
         if s is None:
-            result[dst, :] += x_f[i, :]
+            result[dst, :] += x_f[src_idx, :]
         else:
-            result[dst, :] += x_f[i, :] * float(s[i])
+            result[dst, :] += x_f[src_idx, :] * float(s[src_idx])
     return result
 
 
@@ -51,8 +52,8 @@ def npu_scatter_add_golden(
         Output tensor (same shape/dtype as y)
     """
     y_dtype = y.dtype
-    valid_rows = x.shape[0] if valid_token_num is None else int(valid_token_num)
-    result = _scatter_add_reference(x, y, s, indices, valid_rows)
+    valid_rows = x.shape[0] if valid_token_num is None else min(max(int(valid_token_num), 0), x.shape[0])
+    result = _scatter_add_reference(x, y, s, indices, sort_idx, valid_rows)
     return result.astype(y_dtype, copy=False)
 
 
@@ -68,12 +69,34 @@ def aclnn_npu_scatter_add_golden(
 
     if s is None:
         s = torch.ones_like(indices, dtype=x.dtype)
-    valid_rows = x.shape[0] if validTokenNum is None else int(validTokenNum.item())
+    valid_rows = x.shape[0] if validTokenNum is None else min(max(int(validTokenNum.item()), 0), x.shape[0])
 
     result = y.clone().float()
     x_f = x.float()
     s_f = s.float()
     for i in range(valid_rows):
-        dst = int(indices[i].item())
-        result[dst, :] += x_f[i, :] * s_f[i]
+        src_idx = int(sortIdx[i].item())
+        dst = int(indices[src_idx].item())
+        result[dst, :] += x_f[src_idx, :] * s_f[src_idx]
     return result.to(y.dtype)
+
+
+def test_golden_sorted_scaled_valid_prefix():
+    import numpy as np
+    import torch
+
+    x = np.array([[1], [2], [4]], dtype=np.float32)
+    y = np.array([[7], [7]], dtype=np.float32)
+    scale = np.array([2, 3, 5], dtype=np.float32)
+    indices = np.array([1, 0, 0], dtype=np.int32)
+    sorted_indices = np.array([1, 2, 0], dtype=np.int32)
+    args = (x, y, scale, indices, sorted_indices)
+    torch_args = tuple(torch.from_numpy(array.copy()) for array in args)
+
+    for valid, expected in ((2, [[33], [7]]), (0, [[7], [7]]), (-1, [[7], [7]]), (4, [[33], [9]])):
+        kernel_result = npu_scatter_add_golden(*args, np.int32(valid))
+        aclnn_result = aclnn_npu_scatter_add_golden(*torch_args, torch.tensor([valid]), False)
+        np.testing.assert_array_equal(kernel_result, expected)
+        np.testing.assert_array_equal(aclnn_result.numpy(), expected)
+        np.testing.assert_array_equal(y, [[7], [7]])
+        np.testing.assert_array_equal(torch_args[1].numpy(), [[7], [7]])
