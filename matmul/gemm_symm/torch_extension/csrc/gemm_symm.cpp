@@ -45,14 +45,26 @@ aclScalar* CreateFloatScalar(float value)
 } // namespace
 
 at::Tensor gemm_symm(const at::Tensor& a, const at::Tensor& b, const c10::optional<at::Tensor>& c, double alpha,
-                     double beta, bool transposeA, bool transposeB, const std::string& symmType, int64_t cubeMathType)
+                     double beta, bool transposeA, bool transposeB, const std::string& symmType,
+                     const std::string& fillMode, const std::string& side, int64_t cubeMathType)
 {
     TORCH_CHECK(a.device().type() == at::kPrivateUse1 && b.device() == a.device(), "a and b must be on the same NPU");
     const bool supported = a.scalar_type() == at::kHalf || a.scalar_type() == at::kBFloat16;
     TORCH_CHECK(supported && b.scalar_type() == a.scalar_type(), "a and b must both be float16 or both be bfloat16");
-    TORCH_CHECK(symmType == "full", "symm_type only supports full");
+    TORCH_CHECK(symmType == "full" || symmType == "inplace", "symm_type only supports full/inplace");
+    const bool inplace = (symmType == "inplace");
+    if (inplace) {
+        TORCH_CHECK(fillMode == "up" || fillMode == "low", "fill_mode only supports up/low");
+        TORCH_CHECK(side == "left", "side only supports left for symm_type=inplace");
+        TORCH_CHECK(!transposeA && !transposeB, "transpose is not supported for symm_type=inplace");
+    }
     const int64_t m = transposeA ? a.size(-1) : a.size(-2);
-    at::Tensor y = a.dim() == 3 ? at::empty({a.size(0), m, m}, a.options()) : at::empty({m, m}, a.options());
+    // inplace = cublas symm (input-symmetric, in-place routed through aclnn):
+    // the dense result is [..., m, n] (b's shape). full keeps the historical
+    // symmetric [..., m, m].
+    at::Tensor y = inplace ?
+                       at::empty(b.sizes(), a.options()) :
+                       (a.dim() == 3 ? at::empty({a.size(0), m, m}, a.options()) : at::empty({m, m}, a.options()));
 
     const c10::OptionalDeviceGuard deviceGuard(a.device());
     static const auto getWorkspaceSizeAddr = GetOpApiFuncAddr("aclnnGemmSymmGetWorkspaceSize");
@@ -104,10 +116,10 @@ at::Tensor gemm_symm(const at::Tensor& a, const at::Tensor& b, const c10::option
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     using GetWs = int (*)(aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclScalar*, aclScalar*, bool, bool,
-                          const char*, int8_t, uint64_t*, aclOpExecutor**);
+                          const char*, const char*, const char*, int8_t, uint64_t*, aclOpExecutor**);
     auto getWs = reinterpret_cast<GetWs>(getWorkspaceSizeAddr);
     int status = getWs(aclA, aclB, aclC, aclY, aclAlpha, aclBeta, transposeA, transposeB, symmType.c_str(),
-                       static_cast<int8_t>(cubeMathType), &workspaceSize, &executor);
+                       fillMode.c_str(), side.c_str(), static_cast<int8_t>(cubeMathType), &workspaceSize, &executor);
     if (status != 0) {
         releaseHost();
         unInitMem();

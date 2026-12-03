@@ -15,6 +15,7 @@
 #include "error_util.h"
 #include "matmul/gemm_symm/op_kernel/arch35/gemm_symm_tiling_data.h"
 #include "matmul/gemm_symm/op_kernel/arch35/gemm_symm_tiling_key.h"
+#include "gemm_symm_inplace_tiling.h"
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 
@@ -183,7 +184,8 @@ static ge::graphStatus GemmSymmDoTiling(gert::TilingContext* context)
     auto* tilingPtr = static_cast<GemmSymmTilingData*>(context->GetRawTilingData()->GetData());
     *tilingPtr = tiling;
     context->SetBlockDim(usedCoreNum);
-    context->SetTilingKey(GET_TPL_TILING_KEY(transA ? GEMM_SYMM_TRANS_TRUE : GEMM_SYMM_TRANS_FALSE,
+    context->SetTilingKey(GET_TPL_TILING_KEY(GEMM_SYMM_KERNEL_FULL,
+                                             transA ? GEMM_SYMM_TRANS_TRUE : GEMM_SYMM_TRANS_FALSE,
                                              transB ? GEMM_SYMM_TRANS_TRUE : GEMM_SYMM_TRANS_FALSE,
                                              highPrec ? GEMM_SYMM_HIGH_PREC_TRUE : GEMM_SYMM_HIGH_PREC_FALSE));
     size_t* workspaces = context->GetWorkspaceSizes(1);
@@ -200,7 +202,17 @@ static ge::graphStatus GemmSymmDoTiling(gert::TilingContext* context)
 namespace optiling {
 struct GemmSymmCompileInfo {};
 
-static ge::graphStatus GemmSymmTilingFunc(gert::TilingContext* context) { return gemm_symm::GemmSymmDoTiling(context); }
+static ge::graphStatus GemmSymmTilingFunc(gert::TilingContext* context)
+{
+    if (context == nullptr || context->GetAttrs() == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    const auto* symmType = context->GetAttrs()->GetAttrPointer<char>(4);
+    if (symmType != nullptr && std::string(symmType) == "inplace") {
+        return gemm_symm::GemmSymmInplaceDoTiling(context);
+    }
+    return gemm_symm::GemmSymmDoTiling(context);
+}
 
 static ge::graphStatus TilingParseForGemmSymm(gert::TilingParseContext* context)
 {

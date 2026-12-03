@@ -20,14 +20,16 @@ namespace l0op {
 OP_TYPE_REGISTER(GemmSymm);
 
 const aclTensor* GemmSymm(const aclTensor* a, const aclTensor* b, const aclTensor* c, const aclTensor* y, float alpha,
-                          float beta, bool transposeA, bool transposeB, const char* fillMode, int8_t cubeMathType,
-                          aclOpExecutor* executor)
+                          float beta, bool transposeA, bool transposeB, const char* symmType, const char* fillMode,
+                          const char* side, int8_t cubeMathType, aclOpExecutor* executor)
 {
-    L0_DFX(GemmSymm, a, b, c, y, alpha, beta, transposeA, transposeB, cubeMathType);
+    L0_DFX(GemmSymm, a, b, c, y, alpha, beta, transposeA, transposeB, symmType, fillMode, side, cubeMathType);
     const int64_t opImplMode = cubeMathType;
-    const char* symmType = fillMode == nullptr ? "full" : fillMode;
+    const char* type = symmType == nullptr ? "full" : symmType;
+    const char* fill = fillMode == nullptr ? "up" : fillMode;
+    const char* mode = side == nullptr ? "left" : side;
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(GemmSymm, OP_INPUT(a, b, c), OP_OUTPUT(y),
-                                           OP_ATTR(alpha, beta, transposeA, transposeB, symmType, opImplMode));
+                                           OP_ATTR(alpha, beta, transposeA, transposeB, type, opImplMode, mode, fill));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_INNER, "ADD_TO_LAUNCHER_LIST_AICORE GemmSymm failed.");
         return nullptr;

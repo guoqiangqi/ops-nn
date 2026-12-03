@@ -26,5 +26,11 @@ struct alignas(8) GemmSymmTilingData {
     uint8_t reserved{0};
     float alpha{1.0F};
     float beta{1.0F};
+    // symm_type = "inplace" (input-symmetric) fields: dense output column
+    // count, the single symmetric square block, and the stored triangle
+    // (1 = upper, 2 = lower).
+    uint32_t n{0};
+    uint32_t block{0};
+    uint32_t fillMode{1};
 };
 #pragma pack(pop)

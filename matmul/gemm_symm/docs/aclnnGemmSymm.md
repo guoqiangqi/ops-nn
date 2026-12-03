@@ -23,14 +23,24 @@
 
 ## 功能说明
 
-- 接口功能：计算 α 乘以 A 与 B 的乘积，再与 β 和 C 的乘积求和，结果写入独立输出 Y。调用方保证 A @ B 与 C 对称；kernel 按对称矩阵写出完整方阵，对角块只写一次，非对角块用同一次乘积同时写出 (m, n) 和 (n, m)。
-- 计算公式（transposeA、transposeB 均为 false，a 为 (…, m, k)，b 为 (…, k, m)，2 维或带一个 batch 轴的 3 维）：
+- 接口功能：通过 symmType 选择两种对称矩阵乘模式，共用同一套 aclnn 接口。
+  - symmType = "full"（默认，输出对称）：计算 α 乘以 A 与 B 的乘积，再与 β 和 C 的乘积求和，结果写入独立输出 Y。调用方保证 A @ B 与 C 对称；kernel 按对称矩阵写出完整方阵，对角块只写一次，非对角块用同一次乘积同时写出 (m, n) 和 (n, m)。
+  - symmType = "inplace"（输入对称，对标 cublas symm side="left"）：计算 C_out = α × (A_sym @ B) + β × C。a 为对称矩阵，仅 fillMode 指定的三角（含对角）有效，镜像三角可为任意数据；b、c、y 为稠密 (…, m, n)。c 与 y 传同一张量时原地更新 C。
+- 计算公式：
+  - symmType = "full"（transposeA、transposeB 均为 false，a 为 (…, m, k)，b 为 (…, k, m)，2 维或带一个 batch 轴的 3 维）：
 
-  <div>
-  Y = α × (A @ B) + β × C
-  </div>
+    <div>
+    Y = α × (A @ B) + β × C
+    </div>
 
-  transposeA 为 true 时，a 以 (…, k, m) 存储；transposeB 为 true 时，b 以 (…, m, k) 存储。两种转置只改变读入布局，输出始终是 (…, m, m)。
+    transposeA 为 true 时，a 以 (…, k, m) 存储；transposeB 为 true 时，b 以 (…, m, k) 存储。两种转置只改变读入布局，输出始终是 (…, m, m)。
+  - symmType = "inplace"（a 为 (…, m, m) 对称矩阵，b、c、y 为 (…, m, n)，2~6 维，前导轴为 batch）：
+
+    <div>
+    C_out = α × (A<sub>sym</sub> @ B) + β × C
+    </div>
+
+    side 仅支持 "left"（A<sub>sym</sub> 在左）；"right" 预留，当前返回参数错误。fillMode 为 "up"/"low"，指定 a 中有效的上/下三角（含对角）。
 
 ## 函数原型
 
@@ -46,7 +56,9 @@ aclnnStatus aclnnGemmSymmGetWorkspaceSize(
   const aclScalar *betaOptional,
   bool            transposeA,
   bool            transposeB,
+  const char      *symmType,
   const char      *fillMode,
+  const char      *side,
   int8_t          cubeMathType,
   uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
@@ -170,10 +182,30 @@ aclnnStatus aclnnGemmSymm(
       <td>-</td>
     </tr>
     <tr>
+      <td>symmType</td>
+      <td>输入</td>
+      <td>对称模式选择。</td>
+      <td>支持 "full"（默认，输出对称）和 "inplace"（输入对称，原地更新 C）。其他字符串返回参数错误。</td>
+      <td>STRING</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>fillMode</td>
       <td>输入</td>
-      <td>输出区域模式。</td>
-      <td>可传 nullptr 或 "full"。当前只写出完整对称矩阵，传入其他字符串返回参数错误。</td>
+      <td>三角模式。</td>
+      <td>symmType = "full" 时仅支持 nullptr 或 "full"；symmType = "inplace" 时支持 "up"/"low"（默认 "up"），指定 a 的有效三角。</td>
+      <td>STRING</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>side</td>
+      <td>输入</td>
+      <td>对称矩阵位置。</td>
+      <td>仅 symmType = "inplace" 生效；支持 "left"（默认）。"right" 预留，当前返回参数错误。</td>
       <td>STRING</td>
       <td>-</td>
       <td>-</td>
@@ -248,7 +280,13 @@ aclnnStatus aclnnGemmSymm(
       <td>m、k 或 batch 超出取值范围，或 b、y 的 shape 与 a 不匹配。</td>
     </tr>
     <tr>
-      <td>fillMode 不是空指针且不为 "full"。</td>
+      <td>symmType 不是 "full" 或 "inplace"。</td>
+    </tr>
+    <tr>
+      <td>symmType = "full" 时 fillMode 不是空指针且不为 "full"；symmType = "inplace" 时 fillMode 不是 "up"/"low"。</td>
+    </tr>
+    <tr>
+      <td>symmType = "inplace" 时 side 不是 "left"，或 transposeA/transposeB 为 true。</td>
     </tr>
     <tr>
       <td>cubeMathType 不在 0 到 4 之间。</td>
@@ -314,12 +352,10 @@ aclnnStatus aclnnGemmSymm(
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnGemmSymm 默认确定性实现。每个输出元素由单条 cube 乘积写出，对角块只写一次，非对角块的两处写出使用同一次乘积。
   <!-- end id11 -->
 
-- 支持 FLOAT16 和 BFLOAT16，格式只支持 ND，维度只支持 2 或 3。同一调用里 a、b、c、y 的数据类型必须一致。3 维的最高维是 batch，a、b、c、y 的 batch 必须一致。
-- m 的取值范围为 `[1, INT32_MAX]`，k 和 batch 的取值范围为 `[0, INT32_MAX]`。`INT32_MAX` 是 32 位有符号整数的最大值。
-- k 为 0 或 α 为 0 时跳过矩阵乘，输出为 β × C。此时若 β 也为 0，输出为全 0。
-- β 不为 0 时必须传入 c。调用方需要保证 A @ B 对称；β 不为 0 时，输出的对称性还依赖 C 对称。
-- y 是独立输出，不原地更新 c。
-- fillMode 只支持空指针或 "full"。
+- 支持 FLOAT16 和 BFLOAT16，格式只支持 ND。同一调用里 a、b、c、y 的数据类型必须一致，batch 轴必须一致。
+- symmType = "full"：维度只支持 2 或 3；m 的取值范围为 `[1, INT32_MAX]`，k 和 batch 的取值范围为 `[0, INT32_MAX]`（`INT32_MAX` 是 32 位有符号整数的最大值）。k 为 0 或 α 为 0 时不做矩阵乘，输出为 β × C；此时若 β 也为 0，输出为全 0。y 是独立输出，不原地更新 c；调用方需要保证 A @ B 对称，β 不为 0 时输出的对称性还依赖 C 对称。fillMode 只支持空指针或 "full"。
+- symmType = "inplace"：维度支持 2~6，前导轴为 batch；a 为 (…, m, m)，b、c、y 为 (…, m, n)。side 仅支持 "left"，fillMode 仅支持 "up"/"low"；transposeA/transposeB 必须为 false。m、n 或 batch 为 0 时为空张量 no-op；α 为 0 时输出 β × C；β 为 0 时不读取 C（C 中的 NaN/Inf 不会传播）。c 与 y 传同一张量时原地更新。
+- β 不为 0 时必须传入 c。
 
 ## 调用示例
 
@@ -424,7 +460,8 @@ int main() {
 
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor = nullptr;
-  ret = aclnnGemmSymmGetWorkspaceSize(a, b, nullptr, y, alpha, beta, false, false, "full", 0, &workspaceSize, &executor);
+  ret = aclnnGemmSymmGetWorkspaceSize(a, b, nullptr, y, alpha, beta, false, false, "full", "full", "left", 0,
+                                      &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGemmSymmGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {

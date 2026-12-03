@@ -16,6 +16,7 @@ add_kernel_sources(
     KERNEL_SRC arch35/gemm_symm.cpp
     COMPUTE_UNITS ascend950
     AUTO_SYNC false
+    OPTIONS "-DENABLE_CV_COMM_VIA_SSBUF=true"
 )
 
 # Include paths contain '/', and gen_ops_compile_ini.py splits OPTIONS on '/'.
