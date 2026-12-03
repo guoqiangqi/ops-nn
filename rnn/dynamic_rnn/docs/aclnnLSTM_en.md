@@ -199,8 +199,8 @@ aclnnStatus aclnnLSTM(
       <tr>
       <td>hasBias</td>
       <td>Input</td>
-      <td>Indicates whether there are biases.</td>
-      <td>-</td>
+      <td>Indicates whether biases are provided. If True, each layer and direction in the params list contains two weights and two biases; if False, it contains only two weights.</td>
+      <td>/</td>
       <td>BOOL</td>
       <td>-</td>
       <td>-</td>
