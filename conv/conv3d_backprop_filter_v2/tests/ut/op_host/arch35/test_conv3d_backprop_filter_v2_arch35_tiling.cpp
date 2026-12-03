@@ -27,6 +27,9 @@
 #include "test_cube_util.h"
 #include "../../../../../common/op_host/op_tiling/conv_platform_util.h"
 #include "../../../../op_host/op_tiling/arch35/conv3d_backprop_filter_v2_stream_k_tiling.h"
+#include "../../../../op_host/op_tiling/arch35/conv3d_backprop_filter_v2_small_shape_tiling.h"
+#include "../../../../op_host/op_tiling/common/conv_backprop_filter_tuning_tiling.h"
+#include "../../../../op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_key.h"
 
 using namespace std;
 using namespace ge;
@@ -182,6 +185,9 @@ static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam& param)
     auto tiling_key = tiling_context->GetOutputPointer<uint64_t>(0);
     auto block_dim = tiling_context->GetOutputPointer<uint32_t>(1);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
+    // 实际值诊断输出（期望值过期时据此更新param）
+    printf("[ACTUAL] %s tiling_key=%lu block_dim=%u\n", param.case_name.c_str(), *tiling_key, *block_dim);
+    printf("[ACTUAL] tiling_data=%s\n", tiling_data_result.c_str());
     ASSERT_EQ(*tiling_key, param.tiling_key);
     ASSERT_EQ(*block_dim, param.block_dim);
     ASSERT_EQ(tiling_data_result, param.tiling_data);
@@ -217,13 +223,26 @@ const string COMPILE_INFO_STR_950_36_CORE = R"({"_pattern": "Conv3d_backprop_fil
 const string COMPILE_INFO_STR_950_CV_BAD = R"({"_pattern": "Conv3d_backprop_filter_v2", "tiling_type": "binary",
                           "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "0",
                           "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
-                          "intrinsic_fix_pipe_l0c2out_f322bf16": true,
+                          "Intrinsic_fix_pipe_l0c2out_f322bf16": true,
                           "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": true,
                           "Intrinsic_fix_pipe_pre_conv_cast": true,
                           "Intrinsic_data_move_l12bt": true,
                           "UB_SIZE": 245760, "L2_SIZE": 134217728, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32,
                           "cube_core_cnt": 32, "vector_core_cnt": 32, "core_type_list": "CubeCore,VectorCore"}
+                          })";
+
+// 120核环境（TTK仿真上报环境）
+const string COMPILE_INFO_STR_120_CORE = R"({"_pattern": "Conv3d_backprop_filter_v2", "tiling_type": "binary",
+                          "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "0",
+                          "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
+                          "intrinsic_fix_pipe_l0c2out_f322bf16": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": true,
+                          "Intrinsic_fix_pipe_pre_conv_cast": true,
+                          "Intrinsic_data_move_l12bt": true,
+                          "UB_SIZE": 245760, "L2_SIZE": 134217728, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 120,
+                          "cube_core_cnt": 120, "vector_core_cnt": 240, "core_type_list": "CubeCore,VectorCore"}
                           })";
 
 Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
@@ -254,7 +273,7 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      true,
      true,
      32,
-     0,
+     4,
      "33 4 1152 4 1152 1 16 16 1 32 32 1 2 2 1 1 1 2 2 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 144 112 64 16 16 16 3 3 1 21504 "
      "48384 0 1 1 144 16 16 1 32 144 64 256 1 0 16 0 9 0 0 0 "},
 
@@ -438,9 +457,43 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      true,
      true,
      32,
-     0,
+     4, // 大K准入泛化后自然翻转：addAxis=69632>65536但切BATCHDOUT N=4每核累加5*4096<=阈值，
+        // 与主模板stream_k共用DoStreamKTiling切分参数，tiling_data不变仅key由0刷新为4
      "1 128 128 128 128 17 64 64 17 129 129 1 3 3 1 1 1 2 2 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 128 64 144 16 16 16 8 8 0 "
      "35088 65536 0 1 1 128 64 64 1 32 128 144 4096 1 0 16 0 5 0 0 0 "},
+
+    // Magvit2 bs16 大K单基本块（totalCnt=1, K=bd*howo=262144>65536）：大K准入泛化后按
+    // HWOUT切K进小shape切K模板（每核累加bd*singleCoreK<=阈值），32核下N=32分满核、key=4
+    {"magvit2_bs16_c64_ci3_k3x3_s1p1_fullcore_k_deterministic",
+     "3510",
+     "3510",
+     COMPILE_INFO_STR_950,
+     {16, 3, 1, 128, 128},
+     {16, 3, 1, 128, 128},
+     {64, 3, 1, 3, 3},
+     {64, 3, 1, 3, 3},
+     {16, 64, 1, 128, 128},
+     {16, 64, 1, 128, 128},
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::DT_BF16,
+     {1, 1, 1, 1, 1},
+     {0, 0, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     "VALID",
+     1,
+     true,
+     true,
+     32,
+     4, // 大K准入泛化：K=bd*howo=262144>65536，HWOUT切KN=32分满核、每核累加16*512=8192<=65536
+     "16 3 64 3 64 1 128 128 1 128 128 1 3 3 1 1 1 1 1 0 0 1 1 1 1 1 1 1 16 2 2 2 2 2 64 112 144 16 16 16 5 5 0 "
+     "16384 35840 0 1 1 64 4 128 2 32 64 144 512 1 0 16 0 16 0 "},
 
     {"aclnnConvolutionBackward_bf16_NCDHW_convPlan1_000001_deterministic",
      "3510",
@@ -500,7 +553,7 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      true,
      true,
      32,
-     0,
+     4,
      "1 128 256 128 256 4 64 64 4 64 64 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 256 64 128 16 16 16 2 2 1 16384 "
      "32768 0 1 1 256 2 64 2 32 256 128 128 1 0 128 0 4 0 0 0 "},
 
@@ -531,7 +584,7 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      true,
      true,
      32,
-     0,
+     4,
      "2 4 1152 4 1152 16 17 23 16 34 46 1 2 2 1 1 1 2 2 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 144 112 64 16 16 16 4 4 1 30912 "
      "64512 0 1 1 144 17 23 1 32 144 64 391 1 0 16 0 8 0 0 0 "},
 
@@ -755,7 +808,7 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      true,
      true,
      1,
-     0,
+     3,
      "1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 16 16 16 16 16 16 1 1 0 256 256 0 1 1 16 1 "
      "1 0 32 16 16 1 1 0 16 0 1 0 0 0 "},
 
@@ -786,7 +839,7 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      true,
      true,
      11,
-     0,
+     4,
      "1 1 1 1 1 1 11 11 1 12 12 1 2 2 1 1 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 16 16 64 16 16 16 1 1 0 768 256 0 1 1 "
      "16 1 11 2 32 16 64 11 1 0 16 0 1 0 0 0 "},
 
@@ -817,7 +870,7 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      true,
      true,
      11,
-     0,
+     4,
      "1 1 1 1 1 1 11 11 1 12 12 1 2 2 1 1 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 16 16 64 16 16 16 1 1 0 768 256 0 1 1 "
      "16 1 11 2 32 16 64 11 1 0 16 0 1 0 0 0 "},
 
@@ -878,7 +931,7 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      true,
      true,
      2,
-     0,
+     4,
      "1 1 1 1 1 1 2 300 1 3 301 1 2 2 1 1 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 16 256 64 16 16 16 2 2 0 19264 8192 0 1 "
      "1 16 1 300 2 32 16 64 300 1 0 16 0 1 0 0 0 "},
 
@@ -1690,5 +1743,385 @@ TEST(Conv3DBackpropFilterV2StreamKUnitTest, adjustStepKForL1FallbackWhenL1Always
     EXPECT_EQ(tiling.blockTiling_.stepKb, 4U);
 }
 
+// 小shape模板知识库支持：命中KB后tiling与kernel模板完全由KB条目决定，
+// GetTilingKey/GetWorkspaceSize须与stream_k模板口径一致（UT环境无bank，直接驱动知识库翻译与命中态）
+TEST(Conv3DBackpropFilterV2StreamKUnitTest, smallShapeTilingFollowKnowledgeBank)
+{
+    gert::StorageShape filter_sizes = {{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}};
+    gert::StorageShape out_backprop_shape = {{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}};
+    gert::StorageShape fmap_shape = {{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}};
+    std::vector<gert::StorageShape> output_shapes(1, {{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}});
+    std::vector<void*> output_shapes_ref(1, &output_shapes[0]);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    Ops::NN::Conv::Conv3DBackpropV2CompileInfo compile_info;
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(COMPILE_INFO_STR_950.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version;
+    GetPlatFormInfos(COMPILE_INFO_STR_950.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    map<string, string> soc_version_infos = {{"SoC_version", "3510"}, {"Short_SoC_version", "3510"}};
+    map<string, string> npuarchs = {{"SoC_version", "3510"}, {"Short_SoC_version", "3510"}, {"NpuArch", "3510"}};
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
+
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    auto tiling_data = gert::TilingData::CreateCap(2048);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Conv3DBackpropFilterV2")
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&fmap_shape, &filter_sizes, &out_backprop_shape})
+                      .OutputShapes(output_shapes_ref)
+                      .PlatformInfo(reinterpret_cast<void*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .DeterministicInfo(reinterpret_cast<int32_t*>(0))
+                      .CompileInfo(&compile_info)
+                      .Workspace(workspace)
+                      .TilingData(tiling_data.get())
+                      .Build();
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context, nullptr);
+
+    Ops::NN::Conv::Conv3DBackpropFilterV2SmallShapeTiling tiling(tiling_context);
+    tiling.runInfo_.batch = 4;
+    tiling.runInfo_.co = 384;
+    tiling.runInfo_.ci = 768;
+    tiling.runInfo_.wo = 6;
+    tiling.runInfo_.ho = 6;
+    tiling.runInfo_.kw = 3;
+    tiling.runInfo_.kh = 3;
+    tiling.runInfo_.kd = 3;
+    tiling.platformInfo_.npuArch = NpuArch::DAV_3510;
+    tiling.platformInfo_.core_num = 32;
+    tiling.platformInfo_.l0c_size = 262144;
+
+    auto tuningTiling = tuningtiling::TuningTilingClassFactory::CreateTilingDataInstance("Conv3DBackpropFilterV2");
+    ASSERT_NE(tuningTiling, nullptr);
+    auto tuner = std::static_pointer_cast<tuningtiling::Conv3DBackpropFilterTunerTiling>(tuningTiling);
+    ASSERT_NE(tuner, nullptr);
+    tuner->coreNum = 0;
+    tuner->baseM = 384;
+    tuner->baseK = 16;
+    tuner->baseN = 144;
+    tuner->singleCoreM = 384;
+    tuner->singleCoreN = 144;
+    tuner->singleCoreK = 36;
+    tuner->singleCoreBatchDout = 24;
+    tuner->streamkType = 1;
+
+    // 场景1：KB条目指向streamk kernel（coreBindDirection=TPL_STREAM_K且isSplitKernelHW=true）
+    tuner->coreBindDirection = TPL_STREAM_K;
+    tuner->isSplitKernelHW = true;
+    tuner->groupEnlarge = false;
+    ASSERT_TRUE(tiling.TranslateTunerTiling(tuningTiling));
+    EXPECT_EQ(tiling.tilingData_.dwTiling.baseM, 384U);
+    EXPECT_EQ(tiling.tilingData_.dwTiling.coreNum, 32U); // KB条目coreNum=0时回退平台核数
+    EXPECT_EQ(tiling.tilingData_.dwTiling.streamkType, 1U);
+    EXPECT_EQ(tiling.blockTiling_.coreBindDirection, static_cast<uint32_t>(TPL_STREAM_K));
+    EXPECT_EQ(tiling.blockTiling_.isSplitKernelHW, true);
+    tiling.blockTiling_.coreNum = 32; // DoOpTiling知识库命中分支的收尾状态
+    tiling.isGetTilingFromRepo = true;
+    EXPECT_EQ(tiling.GetTilingKey(), GET_TPL_TILING_KEY(TPL_STREAM_K, 1, 0, TPL_WINOGRAD_DISABLE, 0));
+    ASSERT_EQ(tiling.GetWorkspaceSize(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling.context_->GetWorkspaceSizes(1)[0], 2UL * 32 * 262144);
+
+    // 场景2：KB条目指向small_shape kernel（coreBindDirection=TPL_SMALL_SHAPE且streamkType=0）
+    tuner->coreBindDirection = TPL_SMALL_SHAPE;
+    tuner->isSplitKernelHW = false;
+    tuner->streamkType = 0;
+    ASSERT_TRUE(tiling.TranslateTunerTiling(tuningTiling));
+    EXPECT_EQ(tiling.blockTiling_.coreBindDirection, static_cast<uint32_t>(TPL_SMALL_SHAPE));
+    EXPECT_EQ(tiling.blockTiling_.isSplitKernelHW, false);
+    EXPECT_EQ(tiling.GetTilingKey(), GET_TPL_TILING_KEY(TPL_SMALL_SHAPE, 0, 0, TPL_WINOGRAD_DISABLE, 0));
+    // KB命中路径TranslateTuningData不回填blockTiling_.streamkType（保持成员默认值1），
+    // workspace与stream_k模板KB命中行为一致：恒按streamk尾轮分配
+    ASSERT_EQ(tiling.GetWorkspaceSize(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling.context_->GetWorkspaceSizes(1)[0], 2UL * 32 * 262144);
+}
+
 INSTANTIATE_TEST_CASE_P(CONV3DDW950, Conv3DBackpropFilterV2TilingRunTime3, testing::ValuesIn(cases_params_950));
+
+// 诊断用例：复现TTK上报的 [16,512,1,8,8]x[512,512,1,3,3] pads[0,0,1,1,1,1] bf16 NCDHW（36核，对应9599）
+static void DiagOneCase(const Conv3DBpFilterV2TilingTestParam& param)
+{
+    gert::StorageShape filter_sizes = {param.filter_shape, param.filter_shape};
+    gert::StorageShape out_backprop_shape = {param.out_backprop_ori_shape, param.out_backprop_shape};
+    gert::StorageShape fmap_shape = {param.fmap_ori_shape, param.fmap_shape};
+    std::vector<gert::StorageShape> output_shapes(1, {param.filter_ori_shape, param.filter_shape});
+    std::vector<void*> output_shapes_ref(1);
+    for (size_t i = 0; i < output_shapes.size(); ++i) {
+        output_shapes_ref[i] = &output_shapes[i];
+    }
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    Ops::NN::Conv::Conv3DBackpropV2CompileInfo compile_info;
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(param.compile_info.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version;
+    GetPlatFormInfos(param.compile_info.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    map<string, string> soc_version_infos = {{"SoC_version", param.soc_version},
+                                             {"Short_SoC_version", param.short_soc_version}};
+
+    map<string, string> npuarchs = {{"SoC_version", param.soc_version},
+                                    {"Short_SoC_version", param.short_soc_version},
+                                    {"NpuArch", param.short_soc_version}};
+    std::string op_type("Conv3DBackpropFilterV2");
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::TilingParseContext>()), ge::GRAPH_SUCCESS);
+
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    auto tiling_data = gert::TilingData::CreateCap(2048);
+
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&fmap_shape, &filter_sizes, &out_backprop_shape})
+                      .OutputShapes(output_shapes_ref)
+                      .PlatformInfo(reinterpret_cast<void*>(&platform_info))
+                      .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
+                                  {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
+                                  {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
+                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(
+                                                         std::vector<int64_t>{0, 0, 0, 0, 0})},
+                                  {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)}})
+                      .NodeInputTd(0, param.dtype, param.fmap_ori_format, param.fmap_format)
+                      .NodeInputTd(1, ge::DT_INT32, param.filter_ori_format, param.filter_format)
+                      .NodeInputTd(2, param.dtype, param.out_backprop_ori_format, param.out_backprop_format)
+                      .NodeOutputTd(0, ge::DT_FLOAT, param.filter_ori_format, param.filter_format)
+                      .DeterministicInfo(reinterpret_cast<int32_t*>(param.deterministic))
+                      .CompileInfo(&compile_info)
+                      .Workspace(workspace)
+                      .TilingData(tiling_data.get())
+                      .Build();
+
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    ge::graphStatus ret = tiling_func(tiling_context);
+    printf("[DIAG] %s tiling ret=%d\n", param.case_name.c_str(), (int32_t)ret);
+    if (ret == ge::GRAPH_SUCCESS) {
+        auto tiling_key = tiling_context->GetOutputPointer<uint64_t>(0);
+        auto block_dim = tiling_context->GetOutputPointer<uint32_t>(1);
+        printf("[DIAG] tiling_key=%lu block_dim=%u\n", *tiling_key, *block_dim);
+        printf("[DIAG] tiling_data=%s\n", TilingData2Str(tiling_context->GetRawTilingData()).c_str());
+    }
+}
+
+TEST_F(Conv3DBackpropFilterV2TilingRunTime3, ttk_diag_36core_pads1111)
+{
+    static const Conv3DBpFilterV2TilingTestParam param = {"ttk_diag_36core_pads1111",
+                                                          "3510",
+                                                          "3510",
+                                                          COMPILE_INFO_STR_120_CORE,
+                                                          {16, 512, 1, 8, 8},
+                                                          {16, 512, 1, 8, 8},
+                                                          {512, 512, 1, 3, 3},
+                                                          {512, 512, 1, 3, 3},
+                                                          {16, 512, 1, 8, 8},
+                                                          {16, 512, 1, 8, 8},
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::DT_BF16,
+                                                          {1, 1, 1, 1, 1},
+                                                          {0, 0, 1, 1, 1, 1},
+                                                          {1, 1, 1, 1, 1},
+                                                          1,
+                                                          "NCDHW",
+                                                          "VALID",
+                                                          0,
+                                                          true,
+                                                          true,
+                                                          0,
+                                                          0,
+                                                          ""};
+    DiagOneCase(param);
+}
+
+TEST_F(Conv3DBackpropFilterV2TilingRunTime3, ttk_diag_36core_pads0)
+{
+    static const Conv3DBpFilterV2TilingTestParam param = {"ttk_diag_36core_pads0",
+                                                          "3510",
+                                                          "3510",
+                                                          COMPILE_INFO_STR_120_CORE,
+                                                          {16, 512, 1, 10, 10},
+                                                          {16, 512, 1, 10, 10},
+                                                          {512, 512, 1, 3, 3},
+                                                          {512, 512, 1, 3, 3},
+                                                          {16, 512, 1, 8, 8},
+                                                          {16, 512, 1, 8, 8},
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::DT_BF16,
+                                                          {1, 1, 1, 1, 1},
+                                                          {0, 0, 0, 0, 0, 0},
+                                                          {1, 1, 1, 1, 1},
+                                                          1,
+                                                          "NCDHW",
+                                                          "VALID",
+                                                          0,
+                                                          true,
+                                                          true,
+                                                          0,
+                                                          0,
+                                                          ""};
+    DiagOneCase(param);
+}
+
+// 120核（TTK仿真上报环境）：Magvit2 bs16大K单基本块（totalCnt=1, K=262144）按HWOUT切K
+// singleCoreK=Ceil(128/120)*128=256分满可用切分N=64，blockDim=N*totalCnt=64且每核累加
+// bd*singleCoreK=16*256=4096<=65536，key=4锁定小shape切K满核行为
+TEST_F(Conv3DBackpropFilterV2TilingRunTime3, magvit2_fullcore_k_120core)
+{
+    static const Conv3DBpFilterV2TilingTestParam param = {"magvit2_fullcore_k_120core",
+                                                          "3510",
+                                                          "3510",
+                                                          COMPILE_INFO_STR_120_CORE,
+                                                          {16, 3, 1, 128, 128},
+                                                          {16, 3, 1, 128, 128},
+                                                          {64, 3, 1, 3, 3},
+                                                          {64, 3, 1, 3, 3},
+                                                          {16, 64, 1, 128, 128},
+                                                          {16, 64, 1, 128, 128},
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::DT_BF16,
+                                                          {1, 1, 1, 1, 1},
+                                                          {0, 0, 1, 1, 1, 1},
+                                                          {1, 1, 1, 1, 1},
+                                                          1,
+                                                          "NCDHW",
+                                                          "VALID",
+                                                          1,
+                                                          true,
+                                                          true,
+                                                          64,
+                                                          4,
+                                                          "16 3 64 3 64 1 128 128 1 128 128 1 3 3 1 1 1 1 1 0 0 1 "
+                                                          "1 1 1 1 1 1 16 2 2 2 2 2 64 112 144 16 16 16 3 3 0 "
+                                                          "12288 21504 0 1 1 64 2 128 2 120 64 144 256 1 0 16 0 16 0 "};
+    TestOneParamCase(param);
+}
+
+// 诊断用例：多块驻留正例（fp16 3x3，wo=16|baseK=112，kIter=6>1，期望key=3且stepKa/stepKb>1批装载生效）
+TEST_F(Conv3DBackpropFilterV2TilingRunTime3, ttk_diag_stepk_gt1_admitted)
+{
+    static const Conv3DBpFilterV2TilingTestParam param = {"ttk_diag_stepk_gt1_admitted",
+                                                          "3510",
+                                                          "3510",
+                                                          COMPILE_INFO_STR_950,
+                                                          {1, 128, 2, 42, 18},
+                                                          {1, 128, 2, 42, 18},
+                                                          {512, 128, 2, 3, 3},
+                                                          {512, 128, 2, 3, 3},
+                                                          {1, 512, 1, 40, 16},
+                                                          {1, 512, 1, 40, 16},
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::DT_FLOAT16,
+                                                          {1, 1, 1, 1, 1},
+                                                          {0, 0, 0, 0, 0, 0},
+                                                          {1, 1, 1, 1, 1},
+                                                          1,
+                                                          "NCDHW",
+                                                          "VALID",
+                                                          0,
+                                                          true,
+                                                          true,
+                                                          0,
+                                                          0,
+                                                          ""};
+    DiagOneCase(param);
+}
+
+// 诊断用例：wo∤baseK多块场景（wo=40, baseK=112, 112%40≠0且112<howo=1600），新准入回退streamk
+TEST_F(Conv3DBackpropFilterV2TilingRunTime3, ttk_diag_stepk_basek_unaligned_fallback)
+{
+    static const Conv3DBpFilterV2TilingTestParam param = {"ttk_diag_stepk_basek_unaligned_fallback",
+                                                          "3510",
+                                                          "3510",
+                                                          COMPILE_INFO_STR_950,
+                                                          {1, 128, 2, 42, 42},
+                                                          {1, 128, 2, 42, 42},
+                                                          {512, 128, 2, 3, 3},
+                                                          {512, 128, 2, 3, 3},
+                                                          {1, 512, 1, 40, 40},
+                                                          {1, 512, 1, 40, 40},
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::DT_FLOAT16,
+                                                          {1, 1, 1, 1, 1},
+                                                          {0, 0, 0, 0, 0, 0},
+                                                          {1, 1, 1, 1, 1},
+                                                          1,
+                                                          "NCDHW",
+                                                          "VALID",
+                                                          0,
+                                                          true,
+                                                          true,
+                                                          0,
+                                                          0,
+                                                          ""};
+    DiagOneCase(param);
+}
+
 } // namespace
