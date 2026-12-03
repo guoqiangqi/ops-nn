@@ -734,43 +734,32 @@ TEST(MxL0TilePlan, BoundsComputeMAndNIndependentlyOfCapacity)
 
 TEST(MxL0TilePlan, CeilsSplitPointsOnDav9202)
 {
-    // DAV_9202 mirrors the CMCT split point: a 32-aligned 96-tile splits 64 + 32 instead of being
-    // unsplittable by exact division. The 16 KiB half-L0A budget bounds K to 64 at 96 rows, which
-    // forces the split; 64 rows restore K = 128.
+    // DAV_9202 mirrors the CMCT split: once the longer side exceeds half of L0A/L0B it is split at a
+    // ceil-aligned point (96 -> 64 + 32), and baseK is passed through unchanged.
     MxTiling fp8;
-    fp8.compileInfo_.npuArch = Ops::Base::DAV_9202;
-    const auto splitM = fp8.SelectMxL0TilePlan(96, 128, 256, 16384, 65536, 262144, true, false);
+    const auto splitM = fp8.SelectMxL0SplitPlanOnDav9202(96, 64, 128, 16384, 65536, 262144, true, false);
     EXPECT_EQ(splitM.mL0, 64U);
-    EXPECT_EQ(splitM.nL0, 128U);
+    EXPECT_EQ(splitM.nL0, 64U);
     EXPECT_EQ(splitM.baseK, 128U);
-    fp8.compileInfo_.npuArch = Ops::Base::DAV_9201;
-    EXPECT_EQ(fp8.SelectMxL0TilePlan(96, 128, 256, 16384, 65536, 262144, true, false).mL0, 0U);
-    fp8.compileInfo_.npuArch = Ops::Base::DAV_9202;
-    const auto splitN = fp8.SelectMxL0TilePlan(128, 96, 256, 65536, 16384, 262144, true, false);
-    EXPECT_EQ(splitN.mL0, 128U);
+    const auto splitN = fp8.SelectMxL0SplitPlanOnDav9202(64, 96, 128, 65536, 16384, 262144, true, false);
+    EXPECT_EQ(splitN.mL0, 64U);
     EXPECT_EQ(splitN.nL0, 64U);
     EXPECT_EQ(splitN.baseK, 128U);
-    fp8.compileInfo_.npuArch = Ops::Base::DAV_9201;
-    EXPECT_EQ(fp8.SelectMxL0TilePlan(128, 96, 256, 65536, 16384, 262144, true, false).mL0, 0U);
 }
 
-TEST(MxL0TilePlan, KeepsComputeKBySplittingLongerDimOnDav9202)
+TEST(MxL0TilePlan, KeepsRegularTemplateWithinHalfL0OnDav9202)
 {
-    // DAV_9202 keeps the search's compute K: a squeezed no-split (K would drop to 128) is
-    // rejected and the longer dim splits instead, restoring K = 320/256 as the CMCT kernel did.
-    MxTiling fp4(ge::DT_FLOAT4_E2M1);
-    fp4.compileInfo_.npuArch = Ops::Base::DAV_9202;
-    const auto splitN = fp4.SelectMxL0TilePlan(128, 320, 640, 65536, 65536, 524288, true, false);
-    EXPECT_EQ(splitN.mL0, 128U);
-    EXPECT_EQ(splitN.nL0, 192U);
-    EXPECT_EQ(splitN.baseK, 320U);
-    fp4.compileInfo_.npuArch = Ops::Base::DAV_9201;
-    EXPECT_EQ(fp4.SelectMxL0TilePlan(128, 320, 640, 65536, 65536, 524288, true, false).baseK, 128U);
-    fp4.compileInfo_.npuArch = Ops::Base::DAV_9202;
-    const auto splitM = fp4.SelectMxL0TilePlan(320, 128, 512, 65536, 65536, 524288, true, true);
-    EXPECT_EQ(splitM.mL0, 192U);
-    EXPECT_EQ(splitM.nL0, 128U);
+    // A tile within half of L0A/L0B is not split, as in the CMCT DEFAULT mode: 128 rows * baseK 128
+    // is exactly the 16 KiB half and 256 rows exceed it. FP4 halves the bytes, so its bound is 512.
+    MxTiling fp8;
+    EXPECT_EQ(fp8.SelectMxL0SplitPlanOnDav9202(128, 64, 128, 32768, 65536, 262144, false, false).mL0, 0U);
+    const auto splitM = fp8.SelectMxL0SplitPlanOnDav9202(256, 64, 256, 32768, 65536, 262144, false, false);
+    EXPECT_EQ(splitM.mL0, 128U);
+    EXPECT_EQ(splitM.nL0, 64U);
     EXPECT_EQ(splitM.baseK, 256U);
+    MxTiling fp4(ge::DT_FLOAT4_E2M1);
+    EXPECT_EQ(fp4.SelectMxL0SplitPlanOnDav9202(256, 64, 128, 32768, 65536, 262144, false, false).mL0, 0U);
+    EXPECT_EQ(fp4.SelectMxL0SplitPlanOnDav9202(512, 64, 128, 32768, 65536, 262144, false, false).mL0, 256U);
 }
 
 TEST(QuantBatchMatmulMxState, ChecksBiasTableUsingL1StrideBeforeSelectingL0Plan)

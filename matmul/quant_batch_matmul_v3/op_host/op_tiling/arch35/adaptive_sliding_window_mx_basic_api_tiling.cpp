@@ -143,7 +143,7 @@ const void* AdaptiveSlidingWindowMXBasicAPITiling::GetTilingData() const
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetApiLevel(NpuArch npuArch) const
 {
     // 9202: Blaze for both MX (MXFP8/MXFP4) and HIF4; MX M/N split points are computed by the
-    // Host plan (SelectMxL0TilePlan) and delivered to the kernel.
+    // Host plan (SelectMxL0SplitPlanOnDav9202) and delivered to the kernel.
     const bool supportsBlaze = npuArch == Ops::Base::DAV_3510 || npuArch == Ops::Base::DAV_9201 ||
                                npuArch == Ops::Base::DAV_9202;
     return IsTensorApiEnabled() && supportsBlaze ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
@@ -274,8 +274,14 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::ApplyMxL0CPingpongPlan()
         return false);
     MxL0TilePlan plan{};
     if (mxL0CPingpongEligibility_.explicitPlan) {
-        plan = SelectMxL0TilePlan(cube.baseM, cube.baseN, cube.kBL1, compileInfo_.l0aSize, compileInfo_.l0bSize,
-                                  compileInfo_.l0cSize, inputParams_.transA, inputParams_.transB);
+        if (compileInfo_.npuArch == Ops::Base::DAV_9202) {
+            plan = SelectMxL0SplitPlanOnDav9202(cube.baseM, cube.baseN, cube.baseK, compileInfo_.l0aSize,
+                                                compileInfo_.l0bSize, compileInfo_.l0cSize, inputParams_.transA,
+                                                inputParams_.transB);
+        } else {
+            plan = SelectMxL0TilePlan(cube.baseM, cube.baseN, cube.kBL1, compileInfo_.l0aSize, compileInfo_.l0bSize,
+                                      compileInfo_.l0cSize, inputParams_.transA, inputParams_.transB);
+        }
     }
     tilingData_.adaptiveSlidingWin.mL0 = static_cast<uint16_t>(plan.mL0);
     tilingData_.adaptiveSlidingWin.nL0 = static_cast<uint16_t>(plan.nL0);
@@ -308,40 +314,14 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
                                                       inputParams_.aDtype);
     const uint64_t l0bElements = GetShapeWithDataType(l0bBytes / qmmv3_tiling_const::DOUBLE_BUFFER_NUM,
                                                       inputParams_.bDtype);
-    // 9202 mirrors the CMCT kernel split semantics: ceil split points, longer dim first, keep-K.
-    const bool isDav9202 = compileInfo_.npuArch == Ops::Base::DAV_9202;
     // Prefer no split, then split N, then split M.
-    uint64_t splitFactors[3][2] = {{1, 1}, {1, 2}, {2, 1}};
-    if (isDav9202 && baseM > baseN) {
-        // 9202 mirrors the CMCT kernel: the longer dimension is split first.
-        std::swap(splitFactors[1], splitFactors[2]);
-    }
-    // Upper bound of compute-K: the smaller of the mmad instruction limit and kL1/2 (one L1
-    // window is consumed in two K rounds).
-    const uint64_t maxK = std::min(MMAD_DIM_LIMIT,
-                                   std::max(qmmv3_tiling_const::MXFP_DIVISOR_SIZE, kL1 / qmmv3_tiling_const::NUM_HALF));
-    // 9202 keeps the compute K: a candidate whose K is below maxK is only remembered as the
-    // reduced-K plan, and a candidate reaching maxK wins even if it comes later in the order.
-    // Other archs keep the legacy first-acceptable-wins behavior.
-    MxL0TilePlan reducedKPlan{};
-    bool hasReducedKPlan = false;
+    const uint64_t splitFactors[][2] = {{1, 1}, {1, 2}, {2, 1}};
     for (const auto& split : splitFactors) {
         if (baseM % split[0] != 0 || baseN % split[1] != 0) {
             continue;
         }
-        uint64_t m = baseM / split[0];
-        uint64_t n = baseN / split[1];
-        if (isDav9202) {
-            // 9202 mirrors the CMCT split point: the first half is ceiled up to the alignment
-            // boundary so asymmetric tiles (e.g. 96 -> 64 + 32) stay splittable; the remainder keeps
-            // the alignment because the full dim is alignment-checked below.
-            if (split[0] == 2 && baseM % mAlign == 0 && baseM > mAlign) {
-                m = ops::CeilAlign(ops::CeilDiv(baseM, 2UL), mAlign);
-            }
-            if (split[1] == 2 && baseN % nAlign == 0 && baseN > nAlign) {
-                n = ops::CeilAlign(ops::CeilDiv(baseN, 2UL), nAlign);
-            }
-        }
+        const uint64_t m = baseM / split[0];
+        const uint64_t n = baseN / split[1];
         if (m > MMAD_DIM_LIMIT || n > MMAD_DIM_LIMIT || m % mAlign != 0 || n % nAlign != 0 ||
             m * n * sizeof(float) > l0cBytes / qmmv3_tiling_const::DOUBLE_BUFFER_NUM) {
             continue;
@@ -354,19 +334,43 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
         }
         // Avoid excessively small compute K; this is a performance threshold.
         if (k != 0 && k >= std::min(kL1 / qmmv3_tiling_const::NUM_HALF, MIN_COMPUTE_K)) {
-            if (isDav9202 && k != maxK) {
-                // 9202 keeps the compute K: a candidate below maxK is only remembered as the
-                // reduced-K plan and the search goes on.
-                if (!hasReducedKPlan) {
-                    reducedKPlan = {static_cast<uint32_t>(m), static_cast<uint32_t>(n), static_cast<uint32_t>(k)};
-                    hasReducedKPlan = true;
-                }
-                continue;
-            }
             return {static_cast<uint32_t>(m), static_cast<uint32_t>(n), static_cast<uint32_t>(k)};
         }
     }
-    return reducedKPlan;
+    return {};
+}
+
+// DAV_9202 mirrors the CMCT kernel (block_mmad_mx.h): baseM/baseN/baseK stay as the basic block
+// computed them, and only a tile whose longer M/N side exceeds half of L0A/L0B is split, along that
+// longer side at a ceil-aligned point. A tile within half of L0 returns an empty plan and keeps the
+// regular Blaze template, which is the CMCT DEFAULT mode.
+AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasicAPITiling::SelectMxL0SplitPlanOnDav9202(
+    uint64_t baseM, uint64_t baseN, uint64_t baseK, uint64_t l0aBytes, uint64_t l0bBytes, uint64_t l0cBytes,
+    bool transA, bool transB) const
+{
+    const bool isSplitM = baseM > baseN;
+    const uint64_t curMN = isSplitM ? baseM : baseN;
+    // Same alignment as the CMCT splitAlign: the inner operand axis in 32-byte units, else 16 rows.
+    const uint64_t mAlign = transA ? GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE, inputParams_.aDtype) :
+                                     qmmv3_tiling_const::CUBE_BLOCK;
+    const uint64_t nAlign = transB ? qmmv3_tiling_const::CUBE_BLOCK :
+                                     GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE, inputParams_.bDtype);
+    const uint64_t splitAlign = isSplitM ? mAlign : nAlign;
+    constexpr uint64_t splitNum = qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    const uint64_t halfL0Elements = GetShapeWithDataType((isSplitM ? l0aBytes : l0bBytes) / splitNum,
+                                                         isSplitM ? inputParams_.aDtype : inputParams_.bDtype);
+    if (curMN <= splitAlign || ops::CeilAlign(curMN, splitAlign) * baseK <= halfL0Elements) {
+        return {};
+    }
+    // The first slice is ceiled up to the alignment boundary, e.g. 96 -> 64 + 32.
+    const uint64_t splitPoint = ops::CeilAlign(ops::CeilDiv(curMN, splitNum), splitAlign);
+    const uint64_t m = isSplitM ? splitPoint : baseM;
+    const uint64_t n = isSplitM ? baseN : splitPoint;
+    // Each slice accumulates into one L0C half of the L0C DB template.
+    if (m > MMAD_DIM_LIMIT || n > MMAD_DIM_LIMIT || m * n * sizeof(float) > l0cBytes / splitNum) {
+        return {};
+    }
+    return {static_cast<uint32_t>(m), static_cast<uint32_t>(n), static_cast<uint32_t>(baseK)};
 }
 
 // Caller has checked three-buffer eligibility and that the original window exceeds L1 capacity.
