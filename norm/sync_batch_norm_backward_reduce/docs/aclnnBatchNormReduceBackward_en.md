@@ -307,7 +307,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
       <td>The data formats of gradOut and input are inconsistent.</td>
     </tr>
     <tr>
-      <td>The shapes of gradOut and input are inconsistent.</td>
+      <td>The shapes of gradOut and input are inconsistent (RegBase platforms only).</td>
     </tr>
     <tr>
       <td>The dimension of gradOut or input is greater than 8.</td>

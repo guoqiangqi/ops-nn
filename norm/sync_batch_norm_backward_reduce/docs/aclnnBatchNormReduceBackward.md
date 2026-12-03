@@ -305,7 +305,7 @@ aclnnStatus aclnnBatchNormReduceBackward(
       <td>gradOut和input数据格式不一致。</td>
     </tr>
     <tr>
-      <td>gradOut和input的shape不一致。</td>
+      <td>gradOut和input的shape不一致（仅RegBase平台）。</td>
     </tr>
     <tr>
       <td>gradOut或input的维度大于8维。</td>
