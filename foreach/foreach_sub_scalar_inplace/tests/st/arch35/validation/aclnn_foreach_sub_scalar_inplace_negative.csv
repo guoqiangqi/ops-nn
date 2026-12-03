@@ -1,0 +1,13 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,tensor_formats,output_tensor_indexes,output_inplace_indexes,input_data_ranges,tensor_storage_shapes,tensor_view_strides,tensor_view_offsets,expected_error,remark
+neg_null_x,aclnnForeachSubScalarInplace,"(None, (1,))","(None, 'float32')","(None, 'ND')","(0,)","(0,)",,,,,ACLNN_ERR_PARAM_NULLPTR,x == nullptr
+neg_null_scalar,aclnnForeachSubScalarInplace,"(((6,), (6,)), None)","(('float32', 'float32'), None)","(('ND', 'ND'), None)","(0,)","(0,)",,,,,ACLNN_ERR_PARAM_NULLPTR,scalar == nullptr
+neg_dtype_unsupported,aclnnForeachSubScalarInplace,"(((6,), (6,)), (1,))","(('int8', 'int8'), 'int8')","(('ND', 'ND'), 'ND')","(0,)","(0,)",,,,,ACLNN_ERR_PARAM_INVALID,"x dtype int8 not in {f32,f16,bf16,i32}"
+neg_dtype_x_mixed,aclnnForeachSubScalarInplace,"(((6,), (6,)), (1,))","(('float16', 'float32'), 'float16')","(('ND', 'ND'), 'ND')","(0,)","(0,)",,,,,ACLNN_ERR_PARAM_INVALID,x[1] dtype != x[0] dtype
+neg_scalar_bf16_for_bf16,aclnnForeachSubScalarInplace,"(((6,), (6,)), (1,))","(('bfloat16', 'bfloat16'), 'bfloat16')","(('ND', 'ND'), 'ND')","(0,)","(0,)",,,,,ACLNN_ERR_PARAM_INVALID,"bf16 x requires f32 scalar, bf16 scalar rejected"
+neg_scalar_f16_for_f32,aclnnForeachSubScalarInplace,"(((6,), (6,)), (1,))","(('float32', 'float32'), 'float16')","(('ND', 'ND'), 'ND')","(0,)","(0,)",,,,,ACLNN_ERR_PARAM_INVALID,f32 x requires f32 scalar
+neg_scalar_i32_for_f16,aclnnForeachSubScalarInplace,"(((6,), (6,)), (1,))","(('float16', 'float16'), 'int32')","(('ND', 'ND'), 'ND')","(0,)","(0,)",,,,,ACLNN_ERR_PARAM_INVALID,f16 x requires f16/f32 scalar
+neg_scalar_i32_for_bf16,aclnnForeachSubScalarInplace,"(((6,), (6,)), (1,))","(('bfloat16', 'bfloat16'), 'int32')","(('ND', 'ND'), 'ND')","(0,)","(0,)",,,,,ACLNN_ERR_PARAM_INVALID,bf16 x requires f32 scalar
+neg_scalar_shape_size,aclnnForeachSubScalarInplace,"(((6,), (6,)), (2,))","(('float32', 'float32'), 'float32')","(('ND', 'ND'), 'ND')","(0,)","(0,)",,,,,ACLNN_ERR_PARAM_INVALID,scalar shapeSize=2 != 1
+neg_scalar_rank9,aclnnForeachSubScalarInplace,"(((6,), (6,)), (1, 1, 1, 1, 1, 1, 1, 1, 2))","(('float32', 'float32'), 'float32')","(('ND', 'ND'), 'ND')","(0,)","(0,)",,,,,ACLNN_ERR_PARAM_INVALID,scalar rank=9 > MAX_SUPPORT_DIMS_NUMS
+neg_x_rank9,aclnnForeachSubScalarInplace,"(((1, 1, 1, 1, 1, 1, 1, 1, 2),), (1,))","(('float32',), 'float32')","(('ND',), 'ND')","(0,)","(0,)",,,,,ACLNN_ERR_PARAM_INVALID,x element rank=9 > MAX_SUPPORT_DIMS_NUMS
+neg_format_private,aclnnForeachSubScalarInplace,"(((6,), (6,)), (1,))","(('float32', 'float32'), 'float32')","(('NC1HWC0', 'ND'), 'ND')","(0,)","(0,)",,,,,ACLNN_ERR_PARAM_INVALID,x element storage format is private
