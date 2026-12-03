@@ -124,6 +124,9 @@
   - 当`x`、`v`、`y`为FLOAT16时，`indices`必须为编译期常量，仅支持静态shape，输入ND->输出ND。
   - 索引规则：要求$0\leq indices_j<N$；不支持空Tensor。
 
+- 异常拒绝错误码：当输入shape不满足上述约束（如`v.shape[0]≠indices.shape[0]`、`v.shape[1:]≠x.shape[1:]`）或dtype不一致时，GE图编译期返回错误，具体错误码取决于拒绝发生的阶段（InferShape/InferDataType/Tiling/Kernel）。
+- `indices`中的值超出合法范围（如非整数、超int32域）时行为未定义，调用方应保证`indices`为合法INT32类型。
+
 ## 调用说明
 
 | 调用方式 | 样例代码 | 说明 |
