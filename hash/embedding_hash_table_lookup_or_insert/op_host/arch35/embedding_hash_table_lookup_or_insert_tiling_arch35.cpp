@@ -164,8 +164,8 @@ inline ge::graphStatus GetSetLookupOrInsertAttrs(const gert::TilingContext* cont
     // （内核按 uint64 比较，负值会导致永不准入）。no_filter 模式不读取 filter_freq，保持基线行为不校验
     if (pTiling->get_filterMode() != 0) {
         OP_CHECK_IF(*filterFreq < 0,
-                    OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "filter_freq", std::to_string(*filterFreq).c_str(),
-                                              "greater than or equal to 0"),
+                    OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "filter_freq",
+                                              std::to_string(*filterFreq).c_str(), "greater than or equal to 0"),
                     return ge::GRAPH_FAILED);
     }
     pTiling->set_filterFreq(static_cast<int64_t>(*filterFreq));

@@ -277,7 +277,8 @@ template <typename T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_LAUNCH_BOUND) inline void CountPerThread(
     int64_t maxCoreNum, int64_t maxThreadNum, int64_t blockIdx, int64_t usedCoreNum, int64_t usedThreadNum,
     int64_t normalThreadProcessKeys, int64_t tailThreadProcessKeys, int64_t tableAddr, int64_t keyWidthByte,
-    int64_t normalCoreProcessKeys, int64_t exportMode, int64_t filteredExportFlag, __ubuf__ int64_t* threadCountKeysToExportUB)
+    int64_t normalCoreProcessKeys, int64_t exportMode, int64_t filteredExportFlag,
+    __ubuf__ int64_t* threadCountKeysToExportUB)
 {
     if (blockIdx >= usedCoreNum) {
         return;

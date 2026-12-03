@@ -64,8 +64,8 @@ template <bool WITH_FILTERING_LOGIC = false>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsert(
     uint32_t blockIdx, uint32_t blockNum, size_t bucketSize, int64_t tableSize, int64_t embeddingDim, int64_t keyNum,
     uint32_t defaultKeyOrValue, int64_t defaultKey, float defaultValue, int64_t filterKey, uint32_t filterMode,
-    int64_t filterFreq, __gm__ int64_t* pTableHandle, __gm__ uint8_t* pTable, __gm__ int64_t* pKeys, __gm__ float* pValues,
-    __ubuf__ int64_t* pThreadInsertCounts)
+    int64_t filterFreq, __gm__ int64_t* pTableHandle, __gm__ uint8_t* pTable, __gm__ int64_t* pKeys,
+    __gm__ float* pValues, __ubuf__ int64_t* pThreadInsertCounts)
 {
     // 每core线程划分为(x,y)，每threadXNum个x对应1个y，共启动threadXNum*threadYNum个线程
     uint32_t threadXIdx = static_cast<uint32_t>(threadIdx.x);
@@ -163,8 +163,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsert(
             uint64_t hitCount = 0; // 桶计数为 uint64，按无符号比较，避免高位为 1 时被当作负数
             if (threadXIdx == 0) {
                 //  由控制线程来执行bucket的counter++操作
-                hitCount = static_cast<uint64_t>(asc_atomic_add(reinterpret_cast<__gm__ int64_t*>(pCurrBucket + COUNTER_OFFSET),
-                                                               static_cast<int64_t>(1))) +
+                hitCount = static_cast<uint64_t>(
+                               asc_atomic_add(reinterpret_cast<__gm__ int64_t*>(pCurrBucket + COUNTER_OFFSET),
+                                              static_cast<int64_t>(1))) +
                            1;
             }
             // 准入判定：no_filter 恒准入；counter 模式下命中次数(含本次)达到 filterFreq 才准入

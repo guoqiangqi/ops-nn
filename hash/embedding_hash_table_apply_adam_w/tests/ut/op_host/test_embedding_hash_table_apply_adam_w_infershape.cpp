@@ -233,8 +233,8 @@ static void RunAdamInferShapeCase(gert::StorageShape gradShape, gert::StorageSha
                       .NodeIoNum(13, 5)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&table_handle_shape, &keysShape, &state_shape, &state_shape, &scalar_shape,
-                                    &scalar_shape, &scalar_shape, &scalar_shape, &scalar_shape, &scalar_shape, &scalar_shape,
-                                    &gradShape, &state_shape})
+                                    &scalar_shape, &scalar_shape, &scalar_shape, &scalar_shape, &scalar_shape,
+                                    &scalar_shape, &gradShape, &state_shape})
                       .OutputShapes({&state_shape, &state_shape, &scalar_shape, &scalar_shape, &state_shape})
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
