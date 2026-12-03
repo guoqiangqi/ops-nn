@@ -207,7 +207,10 @@ static ge::graphStatus ReportInvalidFormat(const char* nodeName, const char* par
                                            ge::Format format)
 {
     const ge::AscendString formatStr = ge::TypeUtils::FormatToAscendString(format);
-    const char* actual = (formatStr.GetString() == nullptr) ? "NONE" : formatStr.GetString();
+    // RESERVED 在部分版本码表里没有序列串，直接用枚举名，避免报文出现 NONE
+    const char* actual = (formatStr.GetString() == nullptr) ?
+                             (format == ge::Format::FORMAT_RESERVED ? "FORMAT_RESERVED" : "NONE") :
+                             formatStr.GetString();
     OP_LOGE_FOR_INVALID_FORMAT(nodeName, param, actual, expected);
     return ge::GRAPH_FAILED;
 }
@@ -229,13 +232,15 @@ static ge::graphStatus CheckFilterFormat(const char* nodeName, ge::Format filter
     return ReportInvalidFormat(nodeName, "filter", "NCHW, NHWC or HWCN", filterFormat);
 }
 
-static ge::graphStatus GetInputFmtShape(InferShapeContext* context, size_t idx, TensorFmtShape& tensor)
+static ge::graphStatus GetInputFmtShape(InferShapeContext* context, size_t idx, TensorFmtShape& tensor,
+                                        const char* paramName, const char* expectedFormats)
 {
     const gert::CompileTimeTensorDesc* desc = context->GetInputDesc(idx);
     OPS_CHECK_NULL_WITH_CONTEXT(context, desc);
     tensor.format = desc->GetOriginFormat();
-    OP_LOGE_IF(tensor.format == ge::Format::FORMAT_RESERVED, ge::GRAPH_FAILED, context->GetNodeName(),
-               "Get format failed: %d.", tensor.format);
+    if (tensor.format == ge::Format::FORMAT_RESERVED) {
+        return ReportInvalidFormat(context->GetNodeName(), paramName, expectedFormats, tensor.format);
+    }
     const gert::Shape* shape = context->GetInputShape(idx);
     OPS_CHECK_NULL_WITH_CONTEXT(context, shape);
     tensor.shape = shape;
@@ -291,7 +296,7 @@ static ge::graphStatus CheckConv2DOffsetW(InferShapeContext* context)
 static ge::graphStatus GetConv2DXShapeDim(InferShapeContext* context, Conv2DInputShapes& shapes)
 {
     TensorFmtShape xTensor;
-    if (GetInputFmtShape(context, X_IDX_CONV2D, xTensor) != ge::GRAPH_SUCCESS) {
+    if (GetInputFmtShape(context, X_IDX_CONV2D, xTensor, "x", "NCHW or NHWC") != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     if (CheckXFormat(context->GetNodeName(), xTensor.format) != ge::GRAPH_SUCCESS) {
@@ -318,7 +323,7 @@ static ge::graphStatus GetConv2DXShapeDim(InferShapeContext* context, Conv2DInpu
 static ge::graphStatus GetConv2DWShapeDim(InferShapeContext* context, Conv2DInputShapes& shapes)
 {
     TensorFmtShape filterTensor;
-    if (GetInputFmtShape(context, W_IDX_CONV2D, filterTensor) != ge::GRAPH_SUCCESS) {
+    if (GetInputFmtShape(context, W_IDX_CONV2D, filterTensor, "filter", "NCHW, NHWC or HWCN") != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     if (CheckFilterFormat(context->GetNodeName(), filterTensor.format) != ge::GRAPH_SUCCESS) {
@@ -780,7 +785,9 @@ static ge::graphStatus SetConv2DYShape(InferShapeContext* context, const Conv2DO
     const gert::CompileTimeTensorDesc* yDesc = context->GetOutputDesc(Y_IDX_CONV2D);
     OPS_CHECK_NULL_WITH_CONTEXT(context, yDesc);
     ge::Format yFormat = yDesc->GetOriginFormat();
-    OP_LOGE_IF(ge::Format::FORMAT_RESERVED == yFormat, ge::GRAPH_FAILED, nodeName, "get format failed: %d", yFormat);
+    if (yFormat == ge::Format::FORMAT_RESERVED) {
+        return ReportInvalidFormat(nodeName, "y", "NCHW or NHWC", yFormat);
+    }
     const gert::CompileTimeTensorDesc* xDesc = context->GetInputDesc(X_IDX_CONV2D);
     OPS_CHECK_NULL_WITH_CONTEXT(context, xDesc);
     const ge::Format xFormat = xDesc->GetOriginFormat();

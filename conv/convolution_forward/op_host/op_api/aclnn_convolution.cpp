@@ -1323,7 +1323,7 @@ public:
         // check channel_value (bias, groups)
         if (engine.params.groups <= 0) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(engine.entityName, "groups", std::to_string(engine.params.groups),
-                                                  "the value should be greater than 0");
+                                                  "The value of groups must be greater than 0");
             return ACLNN_ERR_PARAM_INVALID;
         }
 
