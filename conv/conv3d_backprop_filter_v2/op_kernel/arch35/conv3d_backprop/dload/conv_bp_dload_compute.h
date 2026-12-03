@@ -61,7 +61,7 @@ using namespace AscendC;
 using BpUtils::C0;
 using BpUtils::CoutCinRange;
 
-template <typename SrcT>
+template <typename SrcT, bool kAtomicOut = false>
 class DLoadCompute {
 public:
     // TOTAL_L1_SIZE/TOTAL_L0C_SIZE 基的半区常量须函数内 constexpr：device 编译器对
@@ -127,8 +127,12 @@ public:
     // 整块一次直出。y = [cout][cin][dhwK] 行主序，本块基址
     //   yBase = coutIdx*cinTotal*dhwK + cinIdx*dhwK（入口计算），
     //   y[yBase + co*cinTotal*dhwK + ci*dhwK + dk*hwK + tap] = C(co, ci, tap)。
+    // 核间切K（kAtomicOut）：本核仅消费 batch 半区 [batchStart, batchStart+batchCnt)
+    // （GM 批偏移取绝对批号、cmatrixInitVal 取相对批号——本核首批恒为相对 0，dout 一直
+    // 全量 → dk 段 init/pad 逻辑与不切K完全一致），块尾 fixpipe 随路 atomic 累加到同一
+    // y 区，依赖入口清零（Conv3dDwInitOutput）；batchCnt==0 时调用方直接跳过本函数。
     // B1+A1 双流预载（单 l1pong 链）：预载 batch0 → 循环{装载 i → 计算 i-1} → 末批
-    // 循环外计算；装载/计算各 batch 次，配平。
+    // 循环外计算；装载/计算各 batchCnt 次，配平。
     // 事件链（半区 id p = l1pong）：装载前 Wait<MTE1_MTE2>(p)（等 2 段前同半区 MTE1
     // 排空）→ 装载 → Set<MTE2_MTE1>(p)；计算前 Wait<MTE2_MTE1>(p) → IterateKL0 →
     // Set<MTE1_MTE2>(p)。跨块背压由半区链覆盖（pong 跨块持续，相邻块半区错开）。
@@ -137,6 +141,10 @@ public:
     {
         const ShapeAttribute& shape = config.shape;
         const DLoadTiling& tiling = config.tiling;
+        // batch 半区（不切K = 全量 [0, batch)）：循环游标 loadIdx 为相对批号，装载 GM
+        // 偏移取绝对批号（bStart + loadIdx），计算 cmatrixInitVal 取相对批号
+        const uint32_t bStart = config.batchStart;
+        const uint32_t bCnt = config.batchCnt;
         const uint32_t alignedCout = tiling.singleShapeAligned16Cout;
         const uint32_t alignedCin = tiling.singleShapeAligned16Cin;
         const uint32_t hkwk = shape.hk * shape.wk;
@@ -183,8 +191,8 @@ public:
         uint32_t l1LoadedPong = l1pong_;
 
         WaitFlag<HardEvent::FIX_M>(l0cId);
-        for (uint32_t loadIdx = 0; loadIdx <= shape.batch; loadIdx++) {
-            if (loadIdx < shape.batch) {
+        for (uint32_t loadIdx = 0; loadIdx <= bCnt; loadIdx++) {
+            if (loadIdx < bCnt) {
                 const uint32_t l1LoadPong = l1pong_;
                 l1pong_ = !l1pong_;
                 l1LoadedPong = l1LoadPong;
@@ -194,8 +202,8 @@ public:
                     GetL1Buf(l1LoadPong != 0, bl1HalfBytes, bl1HalfElems, al1Elems, bl1, al1);
                     // 半区背压：等 2 段前同半区 MTE1 流排空
                     WaitFlag<HardEvent::MTE1_MTE2>(l1LoadPong);
-                    LoadL1Fmap(bl1, config, cRange, cinAlign16, loadIdx);
-                    LoadA1Dy(al1, config, cRange, loadIdx);
+                    LoadL1Fmap(bl1, config, cRange, cinAlign16, bStart + loadIdx);
+                    LoadA1Dy(al1, config, cRange, bStart + loadIdx);
                     SetFlag<HardEvent::MTE2_MTE1>(l1LoadPong);
                 }
             }
@@ -419,7 +427,8 @@ private:
     }
 
     // L0C → GM 直出（fixpipe NZ2DN，参数式见 S8）：dnNum/nSize/mSize 取真实段长，
-    // 尾组 garbage 由 nSize 截断
+    // 尾组 garbage 由 nSize 截断。kAtomicOut（核间切K）：随路 atomic 累加——2 核各写
+    // 本核批半区部分和到同一 y 区（真实段长截断保证不越本块区），依赖入口清零
     __aicore__ inline void DirectOutL0C(const LocalTensor<float>& l0c, GlobalTensor<float>& y, uint64_t yBase,
                                         uint32_t alignedCout, uint32_t cinAlign16, uint32_t dhwk,
                                         const CoutCinRange& cRange, uint32_t cinTotal)
@@ -436,7 +445,13 @@ private:
         fp.params.dstDnMatrixStride = cinTotal * dhwk;     // 元素：相邻 co 步进
         fp.quantPre = QuantMode_t::NoQuant;
         fp.unitFlag = 0;
+        if constexpr (kAtomicOut) {
+            SetAtomicAdd<float>();
+        }
         Fixpipe<float, float, CFG_COLUMN_MAJOR>(y[yBase], l0c, fp);
+        if constexpr (kAtomicOut) {
+            SetAtomicNone();
+        }
     }
 
     // 半区/池游标（跨块持续不重置——相邻块 buf 序错开使跨块背压自然衔接）：

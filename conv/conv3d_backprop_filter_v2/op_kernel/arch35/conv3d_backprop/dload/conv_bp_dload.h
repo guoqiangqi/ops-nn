@@ -22,13 +22,28 @@ namespace BpDLoad {
 //      <<<blockNum>>> 寄存器可能未按 aclnn 语义填充，显式传入更稳）
 //   2. Process 一次：yGm（[cout][cin][dhwK] 全局 ND，恒 fp32），内部完成全部块循环
 //   3. End 必须调用：消费背压残留 Set，否则残留 flag 污染同核后续 kernel
-template <typename SrcT>
+// kSplit2Core（coreStreamK=2 核间切K）：blockDim=usedCoreNum=2*totalCnt，2 个 cube 核
+// 共享一个 [coutRange × cinRange] 基本块（pairIdx=block_idx>>1、kCoreIdx=block_idx&1），
+// 各消费 batch 半区 [kCoreIdx*CeilDiv(batch,2), +len)（dout 恒全量——DLoad 的 L1 批驻留
+// 布局下按批切分 GM 流量成对中性、dk 段 init/pad 逻辑与不切K完全一致），块尾 fixpipe
+// 随路 atomic 累加到同一 y 区，依赖入口清零（Conv3dDwInitOutput）；批半区为空的退化核
+// 无计算无搬出（atomic 要求恰 0/1 次有效写，另一核单写即终值）。
+template <typename SrcT, bool kSplit2Core = false>
 class ConvBackpropFilterDLoad {
 public:
     inline __aicore__ void Init(GM_ADDR fmapGm, GM_ADDR dyGm, const DLoadConfig& config, uint32_t blockNum = 0)
     {
         config_ = config;
         blockNum_ = blockNum;
+        // batch 半区派生：不切K = 全量 [0, batch)；切K 按 kCoreIdx（block_idx&1）均分
+        // （odd batch 时核0 取 ceil、核1 取 floor，与 host 侧 singleCoreBatchDout 口径一致）
+        config_.batchCnt = config_.shape.batch;
+        if constexpr (kSplit2Core) {
+            const uint32_t half = Ops::Base::CeilDiv(config_.shape.batch, 2U);
+            const uint32_t bStart = (AscendC::GetBlockIdx() & 1U) * half;
+            config_.batchStart = bStart;
+            config_.batchCnt = AscendC::Std::min(half, config_.shape.batch - bStart);
+        }
         // GM 地址即用即传（compute 类自持 GlobalTensor）
         AscendC::GlobalTensor<SrcT> fmap;
         fmap.SetGlobalBuffer(reinterpret_cast<__gm__ SrcT*>(fmapGm));
@@ -43,7 +58,28 @@ public:
         if ASCEND_IS_AIV {
             return;
         }
+        // 切K退化核（批半区为空，如 batch<2 被 host 准入拦截后的防御路径）
+        if (config_.batchCnt == 0) {
+            return;
+        }
         y_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(yGm));
+        if constexpr (kSplit2Core) {
+            // 切K：pairIdx（block_idx>>1）为块归属核号，走位拓扑按 pairCnt=blockDim/2
+            // 构建（每对恰一个基本块）；kCoreIdx 不参与 M×N 走位，仅决定 batch 半区
+            const uint32_t pairCnt = (blockNum_ != 0 ? blockNum_ : static_cast<uint32_t>(AscendC::GetBlockNum())) / 2;
+            const uint32_t pairIdx = AscendC::GetBlockIdx() >> 1;
+            auto blockIter = BpUtils::BlockIterator<BpUtils::BlockIterDirection::CIN>::Create(
+                false, config_.shape.cout, config_.shape.cin, config_.tiling.singleShapeAligned16Cout,
+                config_.tiling.singleShapeAligned16Cin, pairCnt);
+            while (blockIter.More()) {
+                BpUtils::CoutCinRange cRange;
+                if (blockIter.GetBlock(static_cast<uint16_t>(pairIdx), cRange)) {
+                    computer_.IterateK(config_, cRange, y_, CalcYBase(cRange));
+                }
+                blockIter.Next();
+            }
+            return;
+        }
         // 蛇形分核（IterDir=CIN：cout 块沿拓扑 H、cin 块沿 W，L2 友好）；空块跳过
         // （valid=false 时 length=0，IterateK 不调用，事件链不受影响）
         auto blockIter = BpUtils::BlockIterator<BpUtils::BlockIterDirection::CIN>::Create(
@@ -72,7 +108,7 @@ private:
     DLoadConfig config_ = {};
     uint32_t blockNum_ = 0;
     AscendC::GlobalTensor<float> y_; // y 输出恒 fp32
-    DLoadCompute<SrcT> computer_;
+    DLoadCompute<SrcT, kSplit2Core> computer_;
 };
 
 } // namespace BpDLoad

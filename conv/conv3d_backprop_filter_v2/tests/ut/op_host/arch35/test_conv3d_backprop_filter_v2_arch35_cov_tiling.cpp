@@ -114,7 +114,7 @@ static void TestOneFilterCovCase(const Conv3DBpFilterV2CovParam& param)
     platform_info.Init();
     Ops::NN::Conv::Conv3DBackpropV2CompileInfo compile_info;
     const string& compile_info_str = param.soc_version == "9201" || param.soc_version == "9202" ? DW_COV_CI_960 :
-                                                                                                  DW_COV_CI_950;
+                                                                                           DW_COV_CI_950;
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
                              .Inputs(
@@ -805,6 +805,57 @@ static Conv3DBpFilterV2CovParam dw_cov_cases[] = {
                              true,
                              {0, 0, 0, 0, 0},
                              "3510"},
+    // DLoad: 0020（dy[8,384,6,6,6] fmap[8,384,6,6,6] f[384,384,3,3,3] hf32 float）：
+    // TPL_DLOAD
+    Conv3DBpFilterV2CovParam{"cov_dload_0020_nosplit",
+                             "float32",
+                             {8, 384, 6, 6, 6},
+                             {8, 384, 6, 6, 6},
+                             {384, 384, 3, 3, 3},
+                             {384, 384, 3, 3, 3},
+                             {8, 384, 6, 6, 6},
+                             {8, 384, 6, 6, 6},
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             {1, 1, 1, 1, 1},
+                             {1, 1, 1, 1, 1, 1},
+                             {1, 1, 1, 1, 1},
+                             1,
+                             "NCDHW",
+                             "",
+                             true,
+                             true,
+                             {0, 0, 0, 0, 0}, // output_padding（DLoad 非转置卷积，恒 0）
+                             "9201"},
+    // DLoad: 0020（dy[8,384,6,6,6] fmap[8,384,6,6,6] f[384,384,3,3,3] hf32 float）
+    Conv3DBpFilterV2CovParam{"cov_dload_0020_streamk2",
+                             "float32",
+                             {8, 384, 6, 6, 6},
+                             {8, 384, 6, 6, 6},
+                             {384, 384, 3, 3, 3},
+                             {384, 384, 3, 3, 3},
+                             {8, 384, 6, 6, 6},
+                             {8, 384, 6, 6, 6},
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             {1, 1, 1, 1, 1},
+                             {1, 1, 1, 1, 1, 1},
+                             {1, 1, 1, 1, 1},
+                             1,
+                             "NCDHW",
+                             "",
+                             true,
+                             true,
+                             {0, 0, 0, 0, 0}, // output_padding（DLoad 非转置卷积，恒 0）
+                             "9201"},
 };
 
 INSTANTIATE_TEST_SUITE_P(Conv3DBpFilterV2Cov, Conv3DBpFilterV2CovSuite, testing::ValuesIn(dw_cov_cases));

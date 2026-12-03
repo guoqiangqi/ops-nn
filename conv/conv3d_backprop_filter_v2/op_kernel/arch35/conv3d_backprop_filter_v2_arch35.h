@@ -72,6 +72,17 @@ __global__ __aicore__ void conv3d_backprop_filter_v2_arch35(GM_ADDR x, GM_ADDR f
         CONV3D_DW_INPUT_RUN_OP(Conv3DDwDLoad<DTYPE_X>);
         return;
     }
+
+    if constexpr (conv3DDWTemplateId == TPL_DLOAD_STREAMK) {
+        // 清零操作
+        Conv3dDwInitOutput<DTYPE_Y> opInitOutput;
+        opInitOutput.Init(y, &tilingData);
+        opInitOutput.Process();
+        opInitOutput.Destroy();
+        CONV3D_DW_INPUT_RUN_OP(Conv3DDwDLoad<DTYPE_X, true>);
+        return;
+    }
+
     Conv3dDwInitOutput<DTYPE_Y> opInitOutput;
     opInitOutput.Init(y, &tilingData);
     opInitOutput.Process();

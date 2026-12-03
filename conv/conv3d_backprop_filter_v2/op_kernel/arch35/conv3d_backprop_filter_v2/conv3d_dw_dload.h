@@ -24,7 +24,7 @@
 
 using namespace AscendC;
 
-template <typename SrcT>
+template <typename SrcT, bool kSplit2Core = false>
 class Conv3DDwDLoad {
 public:
     __aicore__ inline void Init(GM_ADDR fmap, GM_ADDR dy, GM_ADDR y, GM_ADDR workspace,
@@ -70,7 +70,7 @@ public:
     }
 
 private:
-    BpDLoad::ConvBackpropFilterDLoad<SrcT> op_;
+    BpDLoad::ConvBackpropFilterDLoad<SrcT, kSplit2Core> op_;
     BpDLoad::DLoadConfig config_ = {};
 
     __gm__ SrcT* fmap_ = nullptr;
