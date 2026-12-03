@@ -9,18 +9,61 @@
  */
 #include <array>
 #include <limits>
+#include <tuple>
 #include <vector>
 
 #include "gtest/gtest.h"
 
 #include "../../../../op_host/op_api/aclnn_add_rms_norm_quant.h"
+#include "../../../../op_host/op_api/add_rms_norm_quant.h"
 
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "opdev/platform.h"
+#include "opdev/make_op_executor.h"
 
 using namespace std;
+
+namespace {
+class AddRmsNormQuantL0Y2Shape : public testing::TestWithParam<std::tuple<bool, bool, bool>> {};
+
+TEST_P(AddRmsNormQuantL0Y2Shape, PreservesEmptyOutput)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    const bool isV2 = std::get<0>(GetParam());
+    const bool emptyInput = std::get<1>(GetParam());
+    const bool secondQuant = std::get<2>(GetParam());
+    auto executor = CREATE_EXECUTOR();
+    ASSERT_NE(executor.get(), nullptr);
+    const op::Shape inputShape({emptyInput ? 0 : 8, 64});
+    const op::Shape weightShape({64});
+    auto x1 = executor->AllocTensor(inputShape, op::DataType::DT_FLOAT16, op::Format::FORMAT_ND);
+    auto x2 = executor->AllocTensor(inputShape, op::DataType::DT_FLOAT16, op::Format::FORMAT_ND);
+    auto gamma = executor->AllocTensor(weightShape, op::DataType::DT_FLOAT16, op::Format::FORMAT_ND);
+    auto scales = executor->AllocTensor(weightShape, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    ASSERT_NE(x1, nullptr);
+    ASSERT_NE(x2, nullptr);
+    ASSERT_NE(gamma, nullptr);
+    ASSERT_NE(scales, nullptr);
+    const auto scales2 = secondQuant ? scales : nullptr;
+    aclTensor* y2 = nullptr;
+    if (isV2) {
+        const auto outputs = l0op::AddRmsNormQuantV2(x1, x2, gamma, nullptr, scales, scales2, nullptr, nullptr, nullptr,
+                                                     nullptr, -1, 1e-6, true, 2, executor.get());
+        y2 = outputs[1];
+    } else {
+        const auto outputs = l0op::AddRmsNormQuant(x1, x2, gamma, scales, scales2, nullptr, nullptr, nullptr, -1, 1e-6,
+                                                   true, 2, executor.get());
+        y2 = outputs[1];
+    }
+    ASSERT_NE(y2, nullptr);
+    EXPECT_EQ(y2->GetViewShape(), secondQuant ? inputShape : op::Shape({emptyInput ? 0 : 1}));
+}
+
+INSTANTIATE_TEST_SUITE_P(V1V2, AddRmsNormQuantL0Y2Shape,
+                         testing::Combine(testing::Bool(), testing::Bool(), testing::Bool()));
+} // namespace
 
 class l2_add_rms_norm_quant_test : public testing::Test {
 protected:
