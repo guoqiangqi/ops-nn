@@ -156,7 +156,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
       <td>scales1 (const aclTensor*)</td>
       <td>Input</td>
       <td>Indicates the scales tensor used to obtain y1Out in quantization, corresponding to `scales1` in the formula.</td>
-      <td><ul><li>Supports null Tensor.</li><li>The shape remains consistent with `gamma`.</li></ul></td>
+      <td><ul><li>Supports null Tensor.</li><li>For element-wise quantization the shape matches `gamma`; shape `[1]` is supported under the per-tensor conditions in Constraints.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -397,6 +397,8 @@ aclnnStatus aclnnAddRmsNormQuantV2(
 - The size of each dimension in the shape of parameters `x1`, `x2`, `gamma`, `scales1`, `scales2Optional`, `zeroPoints1Optional`, `zeroPoints2Optional`, `betaOptional`, `y1Out`, `y2Out`, `xOut`, and `rmsNormOut` must not exceed the maximum INT32 value of 2147483647.
 
 <!-- npu="950" id13 -->
+- <term>Ascend 950PR&950DT products</term>: At least one of `xOut` and `rmsNormOut` must be non-null; `ACLNN_ERR_PARAM_NULLPTR` is returned if both are null. `xOut` may be null when `rmsNormOut` is non-null, and both outputs may be requested. Whether `rmsNormOut` is computed depends only on whether that output is requested.
+- <term>Ascend 950PR&950DT products</term>: First-path per-tensor quantization is supported when `scales1` and the non-null `zeroPoints1Optional` both have shape `[1]`, `scales2Optional` and `zeroPoints2Optional` are null, and `divMode=True`. The same scale and zero point apply to every element of the complete normalized suffix. The dtype combination constraints still apply.
 - <term>Ascend 950PR&950DT products</term>: Supports passing in a null pointer for `scales2Optional` with `zeroPoints2Optional` non-null. In this case, `scales2` of the second quantization is processed as 1. That is, $y2Out=round(y+zero\_points2)$ holds regardless of whether `divMode` is True or False, and the shape of `y2Out` remains consistent with that of `x1`.
 <!-- end id13 -->
 
@@ -470,7 +472,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
     | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 | FLOAT32 | FLOAT32 | FLOAT32 | FLOAT16 | FLOAT8_E4M3FN | FLOAT8_E4M3FN | FLOAT16 | FLOAT16 |
     | BFLOAT16 | BFLOAT16 | BFLOAT16 | FLOAT32 | FLOAT32 | FLOAT32 | FLOAT32 | BFLOAT16 | FLOAT8_E4M3FN | FLOAT8_E4M3FN | BFLOAT16 | BFLOAT16 |
 
-    The data types of `x1`, `x2`, `gamma`, non-null `betaOptional`, `xOut`, and non-null `rmsNormOut` must be the same; the data types of `scales1` and non-null `scales2Optional` must be the same; when `zeroPoints1Optional` and `zeroPoints2Optional` are both non-null, their data types must be the same; the data types of `y1Out` and `y2Out` must be the same. The data type combinations of quantization parameters must follow those in the table.
+    The data types of `x1`, `x2`, `gamma`, non-null `betaOptional`, non-null `xOut`, and non-null `rmsNormOut` must be the same; the data types of `scales1` and non-null `scales2Optional` must be the same; when `zeroPoints1Optional` and `zeroPoints2Optional` are both non-null, their data types must be the same; the data types of `y1Out` and `y2Out` must be the same. The data type combinations of quantization parameters must follow those in the table.
   <!-- end id12 -->
 
 - Deterministic computation:

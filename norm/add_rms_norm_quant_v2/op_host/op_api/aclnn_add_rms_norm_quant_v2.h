@@ -42,6 +42,7 @@ extern "C" {
  * 公式中的输入`scales1`，数据类型支持BFLOAT16、FLOAT、FLOAT16，shape维度需要小于或等于8维。
  * 支持非连续的Tensor，数据格式支持ND。
  * 各参数支持的数据类型组合参见aclnnAddRmsNormQuantV2接口文档。
+ * Ascend 950PR&950DT系列产品上，divMode为True且不启用第二路量化时，支持scales1和zeroPoints1Optional均为[1]的标量量化。
  * @param [in] scales2Optional:
  * 公式中的输入`scales2`，数据类型支持BFLOAT16、FLOAT、FLOAT16，shape维度需要小于或等于8维。
  * 支持非连续的Tensor，数据格式支持ND。在Ascend 950PR&950DT系列产品上，当本参数为空且zeroPoints2Optional非空时，
@@ -68,7 +69,7 @@ extern "C" {
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] xOut:
  * 公式中的输出`x`，数据类型支持BFLOAT16、FLOAT、FLOAT16且需要与x1一致，shape需要与x1一致。
- * 在Ascend 950PR&950DT系列产品上为必选输出，不支持传入空指针。
+ * 在Ascend 950PR&950DT系列产品上，xOut与rmsNormOut至少一个非空；rmsNormOut非空时允许xOut为空。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] rmsNormOut:
  * 公式中的输出`rmsNormout`，数据类型支持BFLOAT16、FLOAT、FLOAT16且需要与x1一致，shape需要与x1一致。
