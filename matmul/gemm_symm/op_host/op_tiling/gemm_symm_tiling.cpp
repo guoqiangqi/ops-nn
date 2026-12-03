@@ -30,6 +30,9 @@ constexpr uint32_t kAttrSymmType = 4;
 constexpr uint32_t kAttrImplMode = 5;
 constexpr uint32_t kTileStep = 64;
 constexpr uint32_t kRowAlignment = 16;
+constexpr uint32_t kShortKTileStep = 2 * kRowAlignment;
+constexpr uint32_t kNarrowTile = 3 * kRowAlignment;
+constexpr uint32_t kMinReductionForNarrowTile = 1024;
 constexpr uint32_t kInputCopyWeight = 32;
 constexpr uint32_t kOutputWeight = 128;
 constexpr uint32_t kTaskOverhead = 500000;
@@ -61,13 +64,14 @@ double EstimateTaskCost(uint32_t rows, uint32_t cols, uint32_t k)
            static_cast<double>(rows + cols) * k * kInputCopyWeight + kTaskOverhead;
 }
 
-double EstimateTileCost(uint32_t m, uint32_t k, uint32_t batch, uint32_t tile, uint32_t coreNum)
+double EstimateTileCost(uint32_t m, uint32_t k, uint32_t batch, uint32_t tile, uint32_t coreNum, bool refineTiles)
 {
     const uint64_t tiles = CeilDiv(m, tile);
     const uint64_t tasks = TriangleTasks(tiles) * batch;
     const uint64_t waves = tasks / coreNum;
     const uint32_t tailTasks = tasks % coreNum;
-    const uint32_t width = std::min<uint64_t>(tile, CeilDiv(m, kRowAlignment) * kRowAlignment);
+    const uint64_t alignedM = CeilDiv(m, kRowAlignment) * kRowAlignment;
+    const uint32_t width = std::min<uint64_t>(tile, alignedM);
     double cost = waves * EstimateTaskCost(width, width, k);
     if (tailTasks > 0) {
         uint32_t parts = 1;
@@ -79,16 +83,29 @@ double EstimateTileCost(uint32_t m, uint32_t k, uint32_t batch, uint32_t tile, u
         const uint32_t tailRows = CeilDiv(width / kRowAlignment, parts) * kRowAlignment;
         cost += EstimateTaskCost(tailRows, width, k);
     }
+    if (refineTiles) {
+        // Across the triangle, each row group is read tiles + 1 times in total
+        // across A and B. Account for aggregate copy pressure in addition to the longest core path.
+        const double inputRows = static_cast<double>(tiles + 1) * alignedM * batch;
+        cost += inputRows * k * kInputCopyWeight / coreNum;
+    }
     return cost;
 }
 
-uint32_t SelectTile(uint32_t m, uint32_t k, uint32_t batch, uint32_t maxTile, uint32_t coreNum)
+uint32_t SelectTile(uint32_t m, uint32_t k, uint32_t batch, uint32_t maxTile, uint32_t coreNum, bool refineTiles)
 {
-    uint32_t tile = kTileStep;
-    double bestCost = EstimateTileCost(m, k, batch, tile, coreNum);
-    for (uint32_t candidate = tile + kTileStep; candidate <= maxTile && candidate - kTileStep < m;
-         candidate += kTileStep) {
-        const double cost = EstimateTileCost(m, k, batch, candidate, coreNum);
+    // Small K leaves less work to amortize per-task overhead, particularly for
+    // a single batch with split tail tiles. Refine the grid when there are multiple
+    // batches to schedule or the reduction spans four 256-wide L1 windows.
+    const bool longReduction = k >= kMinReductionForNarrowTile;
+    uint32_t step = kTileStep;
+    if (refineTiles && (longReduction || batch > 1)) {
+        step = longReduction ? kRowAlignment : kShortKTileStep;
+    }
+    uint32_t tile = refineTiles && longReduction ? kNarrowTile : kTileStep;
+    double bestCost = EstimateTileCost(m, k, batch, tile, coreNum, refineTiles);
+    for (uint32_t candidate = tile + step; candidate <= maxTile && candidate - step < m; candidate += step) {
+        const double cost = EstimateTileCost(m, k, batch, candidate, coreNum, refineTiles);
         if (cost < bestCost) {
             tile = candidate;
             bestCost = cost;
@@ -205,8 +222,9 @@ static ge::graphStatus GemmSymmDoTiling(gert::TilingContext* context)
     const bool highPrec = implMode != nullptr && *implMode == kCubeMathFp32Add && hasC && beta != 0.0F;
     const uint32_t maxTile = highPrec ? GemmSymmConfig::kMaxTileHigh : GemmSymmConfig::kMaxTileLow;
     const uint32_t aicNum = std::max(1U, static_cast<uint32_t>(platform.GetCoreNumAic()));
+    const bool refineTiles = dtype == ge::DT_BF16 && !highPrec && alpha == 1.0F && beta == 1.0F && k > 0;
     const uint32_t tile = SelectTile(static_cast<uint32_t>(m), alpha == 0.0F ? 0U : static_cast<uint32_t>(k), batch,
-                                     maxTile, aicNum);
+                                     maxTile, aicNum, refineTiles);
     const uint64_t tasks = TriangleTasks(CeilDiv(static_cast<uint32_t>(m), tile)) * batch;
     const uint32_t usedCoreNum = std::max<uint64_t>(1, std::min<uint64_t>(aicNum, tasks));
     OP_LOGI(context->GetNodeName(), "GemmSymm M=%ld K=%ld batch=%u tile=%u usedCoreNum=%u", m, k, batch, tile,
