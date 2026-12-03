@@ -563,33 +563,33 @@ __aicore__ inline void RenormSmTl<D_T_X, INTEGER_POWER>::Process()
 //   P_POS:  norm = sum(|x_i|^p)            → Abs + (Mul/Log+Muls+Exp) + Add
 //
 // The accumulator must be ready before the next row reads it.
-#define RENORM_P1_REDUCE(wBuf)                                                                   \
-    do {                                                                                         \
-        if (normMode_ == NORM_MODE_P_INF) {                                                      \
-            Abs(wBuf, wBuf, static_cast<int32_t>(alignedLen));                                   \
-            PipeBarrier<PIPE_V>();                                                               \
-            Max(normLocal, normLocal, wBuf, static_cast<int32_t>(alignedLen));                   \
-        } else if (normMode_ == NORM_MODE_P_ZERO) {                                              \
-            Abs(wBuf, wBuf, static_cast<int32_t>(alignedLen));                                   \
-            PipeBarrier<PIPE_V>();                                                               \
-            Compare(maskLocal, wBuf, zerosLocal, CMPMODE::NE, static_cast<int32_t>(alignedLen)); \
-            PipeBarrier<PIPE_V>();                                                               \
-            Select(wBuf, maskLocal, onesLocal, zerosLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,     \
-                   static_cast<int32_t>(alignedLen));                                            \
-            PipeBarrier<PIPE_V>();                                                               \
-            Add(normLocal, normLocal, wBuf, static_cast<int32_t>(alignedLen));                   \
-        } else {                                                                                 \
-            Abs(wBuf, wBuf, static_cast<int32_t>(alignedLen));                                   \
-            if (p_ == 1.0f) {                                                                    \
-            } else if (p_ == 2.0f) {                                                             \
-                Mul(wBuf, wBuf, wBuf, static_cast<int32_t>(alignedLen));                         \
-            } else {                                                                             \
+#define RENORM_P1_REDUCE(wBuf)                                                                         \
+    do {                                                                                               \
+        if (normMode_ == NORM_MODE_P_INF) {                                                            \
+            Abs(wBuf, wBuf, static_cast<int32_t>(alignedLen));                                         \
+            PipeBarrier<PIPE_V>();                                                                     \
+            Max(normLocal, normLocal, wBuf, static_cast<int32_t>(alignedLen));                         \
+        } else if (normMode_ == NORM_MODE_P_ZERO) {                                                    \
+            Abs(wBuf, wBuf, static_cast<int32_t>(alignedLen));                                         \
+            PipeBarrier<PIPE_V>();                                                                     \
+            Compare(maskLocal, wBuf, zerosLocal, CMPMODE::NE, static_cast<int32_t>(alignedLen));       \
+            PipeBarrier<PIPE_V>();                                                                     \
+            Select(wBuf, maskLocal, onesLocal, zerosLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,           \
+                   static_cast<int32_t>(alignedLen));                                                  \
+            PipeBarrier<PIPE_V>();                                                                     \
+            Add(normLocal, normLocal, wBuf, static_cast<int32_t>(alignedLen));                         \
+        } else {                                                                                       \
+            Abs(wBuf, wBuf, static_cast<int32_t>(alignedLen));                                         \
+            if (p_ == 1.0f) {                                                                          \
+            } else if (p_ == 2.0f) {                                                                   \
+                Mul(wBuf, wBuf, wBuf, static_cast<int32_t>(alignedLen));                               \
+            } else {                                                                                   \
                 NsRenorm::PowNonNegative(wBuf, maskLocal, p_, eps_, static_cast<int32_t>(alignedLen)); \
-            }                                                                                    \
-            PipeBarrier<PIPE_V>();                                                               \
-            Add(normLocal, normLocal, wBuf, static_cast<int32_t>(alignedLen));                   \
-        }                                                                                        \
-        PipeBarrier<PIPE_V>();                                                                   \
+            }                                                                                          \
+            PipeBarrier<PIPE_V>();                                                                     \
+            Add(normLocal, normLocal, wBuf, static_cast<int32_t>(alignedLen));                         \
+        }                                                                                              \
+        PipeBarrier<PIPE_V>();                                                                         \
     } while (0)
 
         int64_t srcStrideBytes = (sliceCount_ - currentTile) * static_cast<int64_t>(sizeof(D_T_X));
@@ -684,20 +684,22 @@ __aicore__ inline void RenormSmTl<D_T_X, INTEGER_POWER>::Process()
                                 }
                             } else if (p_ < 1.0f) {
                                 for (int64_t bi = 0; bi < batchCount; ++bi) {
-                                    NsRenorm::PowNonNegative(dataLocal0[static_cast<int32_t>(bi * alignedLen)], maskLocal, p_, eps_,
-                                                   static_cast<int32_t>(alignedLen));
+                                    NsRenorm::PowNonNegative(dataLocal0[static_cast<int32_t>(bi * alignedLen)],
+                                                             maskLocal, p_, eps_, static_cast<int32_t>(alignedLen));
                                 }
                             } else {
-                                NsRenorm::PowNonNegative(dataLocal0, maskLocal, p_, eps_, static_cast<int32_t>(batchTotalElements));
+                                NsRenorm::PowNonNegative(dataLocal0, maskLocal, p_, eps_,
+                                                         static_cast<int32_t>(batchTotalElements));
                             }
                         } else {
                             if (p_ < 1.0f) {
                                 for (int64_t bi = 0; bi < batchCount; ++bi) {
-                                    NsRenorm::PowNonNegative(dataLocal0[static_cast<int32_t>(bi * alignedLen)], maskLocal, p_, eps_,
-                                                   static_cast<int32_t>(alignedLen));
+                                    NsRenorm::PowNonNegative(dataLocal0[static_cast<int32_t>(bi * alignedLen)],
+                                                             maskLocal, p_, eps_, static_cast<int32_t>(alignedLen));
                                 }
                             } else {
-                                NsRenorm::PowNonNegative(dataLocal0, maskLocal, p_, eps_, static_cast<int32_t>(batchTotalElements));
+                                NsRenorm::PowNonNegative(dataLocal0, maskLocal, p_, eps_,
+                                                         static_cast<int32_t>(batchTotalElements));
                             }
                         }
                         PipeBarrier<PIPE_V>();
@@ -744,20 +746,22 @@ __aicore__ inline void RenormSmTl<D_T_X, INTEGER_POWER>::Process()
                                 }
                             } else if (p_ < 1.0f) {
                                 for (int64_t bi = 0; bi < batchCount; ++bi) {
-                                    NsRenorm::PowNonNegative(workLocal[static_cast<int32_t>(bi * alignedLen)], maskLocal, p_, eps_,
-                                                   static_cast<int32_t>(alignedLen));
+                                    NsRenorm::PowNonNegative(workLocal[static_cast<int32_t>(bi * alignedLen)],
+                                                             maskLocal, p_, eps_, static_cast<int32_t>(alignedLen));
                                 }
                             } else {
-                                NsRenorm::PowNonNegative(workLocal, maskLocal, p_, eps_, static_cast<int32_t>(batchTotalElements));
+                                NsRenorm::PowNonNegative(workLocal, maskLocal, p_, eps_,
+                                                         static_cast<int32_t>(batchTotalElements));
                             }
                         } else {
                             if (p_ < 1.0f) {
                                 for (int64_t bi = 0; bi < batchCount; ++bi) {
-                                    NsRenorm::PowNonNegative(workLocal[static_cast<int32_t>(bi * alignedLen)], maskLocal, p_, eps_,
-                                                   static_cast<int32_t>(alignedLen));
+                                    NsRenorm::PowNonNegative(workLocal[static_cast<int32_t>(bi * alignedLen)],
+                                                             maskLocal, p_, eps_, static_cast<int32_t>(alignedLen));
                                 }
                             } else {
-                                NsRenorm::PowNonNegative(workLocal, maskLocal, p_, eps_, static_cast<int32_t>(batchTotalElements));
+                                NsRenorm::PowNonNegative(workLocal, maskLocal, p_, eps_,
+                                                         static_cast<int32_t>(batchTotalElements));
                             }
                         }
                         PipeBarrier<PIPE_V>();

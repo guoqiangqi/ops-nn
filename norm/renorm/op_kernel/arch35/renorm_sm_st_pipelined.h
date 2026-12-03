@@ -145,7 +145,7 @@ __aicore__ inline void RenormSmStPipelined::Process()
                 Mul(currentData, currentData, currentData, static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
             } else if (p_ != 1.0f) {
-            NsRenorm::PowNonNegative(currentData, maskLocal, p_, eps_, static_cast<int32_t>(alignedLen));
+                NsRenorm::PowNonNegative(currentData, maskLocal, p_, eps_, static_cast<int32_t>(alignedLen));
             }
             Add(normLocal, normLocal, currentData, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();

@@ -65,7 +65,7 @@ constexpr int64_t FP32_ALIGN = 8;
 
 // For 0 < p < 1, preserve zero operands without injecting eps^p into a norm.
 __aicore__ inline void PowNonNegative(const LocalTensor<float>& values, const LocalTensor<uint8_t>& nonzeroMask,
-                                     float exponent, float eps, int32_t count)
+                                      float exponent, float eps, int32_t count)
 {
     if (exponent < 1.0f) {
         CompareScalar(nonzeroMask, values, 0.0f, CMPMODE::NE, count);
@@ -172,8 +172,8 @@ __aicore__ inline float ComputeScale(float norm, float maxNorm, float eps)
     return 1.0f;
 }
 
-__aicore__ inline void PrepareScaleDenominator(LocalTensor<float>& denominator, LocalTensor<float>& norm,
-                                               float eps, int32_t count)
+__aicore__ inline void PrepareScaleDenominator(LocalTensor<float>& denominator, LocalTensor<float>& norm, float eps,
+                                               int32_t count)
 {
     Maxs(denominator, norm, eps, count);
 }

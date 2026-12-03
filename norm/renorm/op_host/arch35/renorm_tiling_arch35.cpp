@@ -338,8 +338,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus GetScalarParams(const gert::TilingContext* context, float& p, float& maxNorm,
-                                       int32_t& normMode)
+static ge::graphStatus GetScalarParams(const gert::TilingContext* context, float& p, float& maxNorm, int32_t& normMode)
 {
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
@@ -760,9 +759,8 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         OP_LOGI(context,
                 "Renorm: %s global template totalElements=%lld, "
                 "usedCoreNum=%lld, perCore=%lld, tileLen=%lld",
-                "long-positive-p", static_cast<long long>(totalElements),
-                static_cast<long long>(usedCoreNum), static_cast<long long>(blocksPerCore),
-                static_cast<long long>(tileLenG));
+                "long-positive-p", static_cast<long long>(totalElements), static_cast<long long>(usedCoreNum),
+                static_cast<long long>(blocksPerCore), static_cast<long long>(tileLenG));
         OP_CHECK_IF(GetWorkspaceSize(context, workspaceSize) != ge::GRAPH_SUCCESS,
                     OP_LOGE_WITHOUT_REPORT(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
         RenormTilingData* tilingG = context->GetTilingData<RenormTilingData>();

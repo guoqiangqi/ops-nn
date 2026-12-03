@@ -604,32 +604,32 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
 // PipeBarrier 策略:
 //   - 同一 buffer 上连续 V 指令: 不加 PipeBarrier (硬件自动处理依赖)
 //   - 跨 buffer 操作 (Add/Max 到 normLocal): 保留 PipeBarrier
-#define RENORM_P1_REDUCE(wBuf)                                                                   \
-    do {                                                                                         \
-        if (normMode_ == NORM_MODE_P_INF) {                                                      \
-            Abs(wBuf, wBuf, static_cast<int32_t>(alignedLen));                                   \
-            PipeBarrier<PIPE_V>();                                                               \
-            Max(normLocal, normLocal, wBuf, static_cast<int32_t>(alignedLen));                   \
-        } else if (normMode_ == NORM_MODE_P_ZERO) {                                              \
-            Abs(wBuf, wBuf, static_cast<int32_t>(alignedLen));                                   \
-            PipeBarrier<PIPE_V>();                                                               \
-            Compare(maskLocal, wBuf, zerosLocal, CMPMODE::NE, static_cast<int32_t>(alignedLen)); \
-            PipeBarrier<PIPE_V>();                                                               \
-            Select(wBuf, maskLocal, onesLocal, zerosLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,     \
-                   static_cast<int32_t>(alignedLen));                                            \
-            PipeBarrier<PIPE_V>();                                                               \
-            Add(normLocal, normLocal, wBuf, static_cast<int32_t>(alignedLen));                   \
-        } else {                                                                                 \
-            Abs(wBuf, wBuf, static_cast<int32_t>(alignedLen));                                   \
-            if (p_ == 1.0f) {                                                                    \
-            } else if (p_ == 2.0f) {                                                             \
-                Mul(wBuf, wBuf, wBuf, static_cast<int32_t>(alignedLen));                         \
-            } else {                                                                             \
+#define RENORM_P1_REDUCE(wBuf)                                                                         \
+    do {                                                                                               \
+        if (normMode_ == NORM_MODE_P_INF) {                                                            \
+            Abs(wBuf, wBuf, static_cast<int32_t>(alignedLen));                                         \
+            PipeBarrier<PIPE_V>();                                                                     \
+            Max(normLocal, normLocal, wBuf, static_cast<int32_t>(alignedLen));                         \
+        } else if (normMode_ == NORM_MODE_P_ZERO) {                                                    \
+            Abs(wBuf, wBuf, static_cast<int32_t>(alignedLen));                                         \
+            PipeBarrier<PIPE_V>();                                                                     \
+            Compare(maskLocal, wBuf, zerosLocal, CMPMODE::NE, static_cast<int32_t>(alignedLen));       \
+            PipeBarrier<PIPE_V>();                                                                     \
+            Select(wBuf, maskLocal, onesLocal, zerosLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,           \
+                   static_cast<int32_t>(alignedLen));                                                  \
+            PipeBarrier<PIPE_V>();                                                                     \
+            Add(normLocal, normLocal, wBuf, static_cast<int32_t>(alignedLen));                         \
+        } else {                                                                                       \
+            Abs(wBuf, wBuf, static_cast<int32_t>(alignedLen));                                         \
+            if (p_ == 1.0f) {                                                                          \
+            } else if (p_ == 2.0f) {                                                                   \
+                Mul(wBuf, wBuf, wBuf, static_cast<int32_t>(alignedLen));                               \
+            } else {                                                                                   \
                 NsRenorm::PowNonNegative(wBuf, maskLocal, p_, eps_, static_cast<int32_t>(alignedLen)); \
-            }                                                                                    \
-            PipeBarrier<PIPE_V>();                                                               \
-            Add(normLocal, normLocal, wBuf, static_cast<int32_t>(alignedLen));                   \
-        }                                                                                        \
+            }                                                                                          \
+            PipeBarrier<PIPE_V>();                                                                     \
+            Add(normLocal, normLocal, wBuf, static_cast<int32_t>(alignedLen));                         \
+        }                                                                                              \
     } while (0)
 
         if (numBlocksThisCore == 1) {
@@ -705,11 +705,12 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
                             // Maxs 防止 log(0)=-inf
                             if (p_ < 1.0f) {
                                 for (int64_t bi = 0; bi < batchCount; ++bi) {
-                                    NsRenorm::PowNonNegative(dataLocal0[static_cast<int32_t>(bi * alignedLen)], maskLocal, p_, eps_,
-                                                   static_cast<int32_t>(alignedLen));
+                                    NsRenorm::PowNonNegative(dataLocal0[static_cast<int32_t>(bi * alignedLen)],
+                                                             maskLocal, p_, eps_, static_cast<int32_t>(alignedLen));
                                 }
                             } else {
-                                NsRenorm::PowNonNegative(dataLocal0, maskLocal, p_, eps_, static_cast<int32_t>(batchTotalElements));
+                                NsRenorm::PowNonNegative(dataLocal0, maskLocal, p_, eps_,
+                                                         static_cast<int32_t>(batchTotalElements));
                             }
                         }
                         PipeBarrier<PIPE_V>();
@@ -748,11 +749,12 @@ __aicore__ inline void RenormSmTlStable<D_T_X>::Process()
                         } else {
                             if (p_ < 1.0f) {
                                 for (int64_t bi = 0; bi < batchCount; ++bi) {
-                                    NsRenorm::PowNonNegative(workLocal[static_cast<int32_t>(bi * alignedLen)], maskLocal, p_, eps_,
-                                                   static_cast<int32_t>(alignedLen));
+                                    NsRenorm::PowNonNegative(workLocal[static_cast<int32_t>(bi * alignedLen)],
+                                                             maskLocal, p_, eps_, static_cast<int32_t>(alignedLen));
                                 }
                             } else {
-                                NsRenorm::PowNonNegative(workLocal, maskLocal, p_, eps_, static_cast<int32_t>(batchTotalElements));
+                                NsRenorm::PowNonNegative(workLocal, maskLocal, p_, eps_,
+                                                         static_cast<int32_t>(batchTotalElements));
                             }
                         }
                         PipeBarrier<PIPE_V>();

@@ -177,7 +177,7 @@ __aicore__ inline void RenormBmCrTiled<D_T_X, GENERIC_POSITIVE>::Process()
                     Mul(workLocal, workLocal, workLocal, static_cast<int32_t>(currentElements));
                     PipeBarrier<PIPE_V>();
                 } else if (p_ != 1.0f) {
-            NsRenorm::PowNonNegative(workLocal, patternLocal, p_, eps_, static_cast<int32_t>(currentElements));
+                    NsRenorm::PowNonNegative(workLocal, patternLocal, p_, eps_, static_cast<int32_t>(currentElements));
                 }
             } else {
                 Mul(workLocal, workLocal, workLocal, static_cast<int32_t>(currentElements));
