@@ -41,19 +41,14 @@ constexpr uint32_t LIMIT_THREAD = 256;
 constexpr int32_t DIM_2 = 2;
 
 namespace {
-ge::graphStatus GetIndexPutInputShape(gert::TilingContext* context, size_t idx, const char* offsetName,
-                                      gert::Shape& shape)
+bool IsIndexPutOffsetValid(const gert::TilingContext* context, size_t idx, const char* offsetName)
 {
-    const auto* inputShape = context->GetInputShape(idx);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
-    const bool isView = context->InputIsView(idx);
-    const int64_t viewOffset = isView ? context->GetInputOffset(idx) : 0;
+    const int64_t viewOffset = context->InputIsView(idx) ? context->GetInputOffset(idx) : 0;
     OP_CHECK_IF(
         viewOffset < 0,
         OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), offsetName, std::to_string(viewOffset).c_str(), ">= 0"),
-        return ge::GRAPH_FAILED);
-    shape = isView ? inputShape->GetShape() : inputShape->GetStorageShape();
-    return ge::GRAPH_SUCCESS;
+        return false);
+    return true;
 }
 
 uint64_t GetIndexPutPromotionFactor(gert::TilingContext* context, uint64_t lastDim, uint64_t elementBytes)
@@ -124,10 +119,7 @@ ge::graphStatus IndexSimtTiling::GetParamsShapeInfo()
     // get input shape & input shape's dim num
     auto const inShape = context_->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inShape);
-    auto inShapeVal = GetIndexShape(inShape, context_->InputIsView(0));
-    if (isIndexPut_ && GetIndexPutInputShape(context_, 0, "self_offset", inShapeVal) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
+    auto const inShapeVal = GetIndexShape(inShape, context_->InputIsView(0));
     inputLength_ = inShapeVal.GetShapeSize();
     const size_t inputRank = inShapeVal.GetDimNum();
     inputDimNum_ = inputRank;
@@ -138,10 +130,7 @@ ge::graphStatus IndexSimtTiling::GetParamsShapeInfo()
     // get output size
     auto const outputSize = isIndexPut_ ? context_->GetInputShape(1) : context_->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputSize);
-    auto outputSizeSal = outputSize->GetStorageShape();
-    if (isIndexPut_ && GetIndexPutInputShape(context_, 1, "values_offset", outputSizeSal) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
+    auto const outputSizeSal = GetIndexShape(outputSize, isIndexPut_ && context_->InputIsView(1));
     outputLength_ = outputSizeSal.GetShapeSize();
     OP_LOGD("IndexSimt", "outputLength_: %lu", outputLength_);
     // get the size of indices of indexed dim
@@ -171,11 +160,7 @@ ge::graphStatus IndexSimtTiling::GetParamsShapeInfo()
     indexedSizesNum_ = static_cast<uint32_t>(indexedSizesNum);
     auto curIndexShape = context_->GetDynamicInputShape(paramIndicesIdx, 0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, curIndexShape);
-    auto indexSizeVal = GetIndexShape(curIndexShape, context_->InputIsView(paramIndicesIdx));
-    if (isIndexPut_ &&
-        GetIndexPutInputShape(context_, paramIndicesIdx, "indices_offset", indexSizeVal) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
+    auto const indexSizeVal = GetIndexShape(curIndexShape, context_->InputIsView(paramIndicesIdx));
     indexLength_ = indexSizeVal.GetShapeSize();
     // the length of index tensor since they shoud be the same for every dim
     OP_LOGD("IndexSimt", "indices number: %d, index length: %lu", indicesNum, indexLength_);
@@ -189,6 +174,11 @@ ge::graphStatus IndexSimtTiling::GetShapeAttrsInfo()
     OP_LOGD("IndexSimtTiling", "tiling for %s", op_type);
     isIndexPut_ = std::string_view(op_type) == "IndexPutV2";
     if (isIndexPut_) {
+        if (!IsIndexPutOffsetValid(context_, 0, "self_offset") ||
+            !IsIndexPutOffsetValid(context_, 1, "values_offset") ||
+            !IsIndexPutOffsetValid(context_, INDICES_IDX + 1, "indices_offset")) {
+            return ge::GRAPH_FAILED;
+        }
         auto const attrs = context_->GetAttrs();
         auto* accumuMode = attrs->GetAttrPointer<bool>(0);
         if (accumuMode != nullptr && *accumuMode) {
