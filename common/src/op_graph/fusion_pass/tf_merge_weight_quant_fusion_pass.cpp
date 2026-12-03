@@ -878,8 +878,11 @@ bool HasQuantInputProducer(const ge::GNodePtr& node)
 // BiasAdd and then a ConcatV2/Concat (pattern4, cube in {Conv2D, Conv3D}), or directly via a
 // ConcatV2/Concat (pattern5, only allowed when the cube is a Conv2D: the legacy pattern5 cube
 // type set is {Conv2D} only, a Conv3D feeding a Concat directly matched no legacy pattern).
-bool MatchSplitChainOutput(const ge::GNodePtr& cubeNode)
+// viaBiasAdd returns the matched form for the per form dedup: true = the pattern4 BiasAdd ->
+// Concat form, false = the pattern5 direct Concat form
+bool MatchSplitChainOutput(const ge::GNodePtr& cubeNode, bool& viaBiasAdd)
 {
+    viaBiasAdd = false;
     const bool allowDirectConcat = (NodeType(*cubeNode) == kOpTypeConv2D);
     for (const auto& consumerPair : cubeNode->GetOutDataNodesAndPortIndexs(0)) {
         const ge::GNodePtr consumer = consumerPair.first;
@@ -888,6 +891,7 @@ bool MatchSplitChainOutput(const ge::GNodePtr& cubeNode)
         }
         const std::string type = NodeType(*consumer);
         if (type == kOpTypeBiasAdd && HasDequantViaConcat(consumer)) {
+            viaBiasAdd = true;
             return true;
         }
         if (allowDirectConcat && (type == kOpTypeConcatV2 || type == kOpTypeConcat) &&
@@ -1096,17 +1100,24 @@ ge::Status TryProcessSplitChain(ge::Graph& graph, const ge::GNodePtr& cubeNode, 
                   NodeName(*cubeNode).c_str(), cubeType.c_str());
         return ge::GRAPH_NOT_CHANGED;
     }
-    if (!MatchSplitChainOutput(cubeNode)) {
+    bool viaBiasAdd = false;
+    if (!MatchSplitChainOutput(cubeNode, viaBiasAdd)) {
         OPS_LOG_D(kPassName, "Cube node[%s, %s] output anchor does not match pattern4/5, skip.",
                   NodeName(*cubeNode).c_str(), cubeType.c_str());
         return ge::GRAPH_NOT_CHANGED;
     }
-    const std::string splitName = NodeName(*in0);
-    if (processedSplits.count(splitName) > 0U) {
-        OPS_LOG_D(kPassName, "Split node[%s] is already processed, skip.", NodeName(*in0).c_str());
+    // the legacy engine matched the split region once per pattern form: the pattern4 walk fuses
+    // all the branches in one Fusion call, the BiasAdd removal turns the cube -> Concat direct
+    // form into a valid pattern5 match and its walk re-runs the idempotent region processing
+    // once more. Allow one trigger per (split, form) so the match/effect counting stays aligned
+    // with the legacy anchor walks, any further same-form trigger is deduplicated
+    const std::string dedupKey = NodeName(*in0) + (viaBiasAdd ? "#biasAddChain" : "#concatDirect");
+    if (processedSplits.count(dedupKey) > 0U) {
+        OPS_LOG_D(kPassName, "Split node[%s] form[%s] is already processed, skip.", NodeName(*in0).c_str(),
+                  viaBiasAdd ? "pattern4" : "pattern5");
         return ge::SUCCESS;
     }
-    processedSplits.insert(splitName);
+    processedSplits.insert(dedupKey);
     OPS_LOG_D(kPassName, "Cube node[%s, %s] matches the split chain (pattern4/5), start to process the split node[%s].",
               NodeName(*cubeNode).c_str(), cubeType.c_str(), NodeName(*in0).c_str());
     auto status = ProcessSplitBranch(graph, in0, passContext);
