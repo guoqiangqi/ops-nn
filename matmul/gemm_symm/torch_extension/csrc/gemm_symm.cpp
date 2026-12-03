@@ -62,9 +62,13 @@ at::Tensor gemm_symm(const at::Tensor& a, const at::Tensor& b, const c10::option
     // inplace = cublas symm (input-symmetric, in-place routed through aclnn):
     // the dense result is [..., m, n] (b's shape). full keeps the historical
     // symmetric [..., m, m].
-    at::Tensor y = inplace ?
-                       at::empty(b.sizes(), a.options()) :
-                       (a.dim() == 3 ? at::empty({a.size(0), m, m}, a.options()) : at::empty({m, m}, a.options()));
+    // symm_type="inplace" is the cublas symm scenario: update c in place by
+    // binding the same storage as the output. Without c, allocate the output.
+    at::Tensor y = (inplace && c.has_value() && c->defined()) ?
+                       *c :
+                       (inplace ? at::empty(b.sizes(), a.options()) :
+                                  (a.dim() == 3 ? at::empty({a.size(0), m, m}, a.options()) :
+                                                  at::empty({m, m}, a.options())));
 
     const c10::OptionalDeviceGuard deviceGuard(a.device());
     static const auto getWorkspaceSizeAddr = GetOpApiFuncAddr("aclnnGemmSymmGetWorkspaceSize");
