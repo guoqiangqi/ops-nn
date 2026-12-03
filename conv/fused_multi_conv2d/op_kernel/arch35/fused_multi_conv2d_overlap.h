@@ -323,6 +323,12 @@ public:
             RunReuseSerial();
             return;
         }
+        // 调试隔离：hb>1 先走串行复用（不启用 2-back 流水），用于区分流水竞态与写回偏移。
+        // 若 hb>1 串行精度恢复，则问题在 2-back 重叠；否则在 mStartBase/mOffset/环尺寸。
+        if ((int)tiling.hb != 1) {
+            RunReuseSerial();
+            return;
+        }
         int lo = taskBegin;
         while (lo < taskEnd && !IsInteriorBand(lo)) {
             ++lo;
