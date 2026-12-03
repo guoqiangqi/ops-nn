@@ -238,8 +238,10 @@ TEST_F(GroupNormTiling, RejectsNonPositiveEpsilon)
 {
     for (float eps : {0.0F, -0.0F, -1e-4F, -std::numeric_limits<float>::infinity(),
                       std::numeric_limits<float>::lowest(), -std::numeric_limits<float>::denorm_min()}) {
-        EXPECT_EQ(RunTiling({1, 16, 8, 8}, 4, ge::DT_FLOAT, ge::DT_FLOAT, nullptr, UB_SIZE, nullptr, nullptr,
-                            nullptr, eps), ge::GRAPH_FAILED) << "eps = " << eps;
+        EXPECT_EQ(
+            RunTiling({1, 16, 8, 8}, 4, ge::DT_FLOAT, ge::DT_FLOAT, nullptr, UB_SIZE, nullptr, nullptr, nullptr, eps),
+            ge::GRAPH_FAILED)
+            << "eps = " << eps;
     }
 }
 
@@ -252,7 +254,8 @@ TEST_F(GroupNormTiling, RankBoundaries)
 TEST_F(GroupNormTiling, RejectsNaNEpsilon)
 {
     EXPECT_EQ(RunTiling({1, 4}, 2, ge::DT_FLOAT, ge::DT_FLOAT, nullptr, UB_SIZE, nullptr, nullptr, nullptr,
-                        std::numeric_limits<float>::quiet_NaN()), ge::GRAPH_FAILED);
+                        std::numeric_limits<float>::quiet_NaN()),
+              ge::GRAPH_FAILED);
 }
 
 TEST_F(GroupNormTiling, RejectsRankOneInput)

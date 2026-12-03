@@ -30,8 +30,11 @@ def group_norm_golden(x, gamma, beta, *, num_groups, eps=1e-4, **kwargs):
     group_shape = (batch, num_groups)
 
     if x.size == 0:
-        return [np.empty_like(x), np.zeros(group_shape, dtype=output_dtype),
-                np.full(group_shape, np.nan, dtype=output_dtype)]
+        return [
+            np.empty_like(x),
+            np.zeros(group_shape, dtype=output_dtype),
+            np.full(group_shape, np.nan, dtype=output_dtype),
+        ]
 
     x_fp32 = x.astype(np.float32)
     grouped = x_fp32.reshape(batch, num_groups, -1)
@@ -61,8 +64,11 @@ def aclnn_group_norm_golden(x, gamma, beta, *, num_groups, eps=1e-4, **kwargs):
     group_shape = (batch, num_groups)
 
     if x.size == 0:
-        return [np.empty_like(x), np.zeros(group_shape, dtype=output_dtype),
-                np.full(group_shape, np.nan, dtype=output_dtype)]
+        return [
+            np.empty_like(x),
+            np.zeros(group_shape, dtype=output_dtype),
+            np.full(group_shape, np.nan, dtype=output_dtype),
+        ]
 
     x_fp32 = x.astype(np.float32)
     grouped = x_fp32.reshape(batch, num_groups, -1)
@@ -97,7 +103,11 @@ def _torch_group_norm_third_party(x, gamma, beta, *, num_groups, eps=1e-4, **kwa
     batch, channel = x_t.shape[0], x_t.shape[1]
     if x_t.numel() == 0:
         shape = (batch, num_groups)
-        return [torch.empty_like(x_t), x_t.new_zeros(shape), x_t.new_full(shape, float("nan"))]
+        return [
+            torch.empty_like(x_t),
+            x_t.new_zeros(shape),
+            x_t.new_full(shape, float("nan")),
+        ]
     grouped = x_t.to(torch.float32).reshape(batch, num_groups, -1)
     mean = grouped.mean(dim=-1)
     variance = (grouped - mean[..., None]).pow(2).mean(dim=-1)

@@ -111,8 +111,7 @@ static ge::graphStatus CheckInputXShape(const gert::TilingContext* context, cons
 {
     size_t xDims = xShape.GetDimNum();
     OP_CHECK_IF(xDims < MIN_RANK || xDims > MAX_RANK,
-                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(xDims).c_str(),
-                                             "in [2, 8]"),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(xDims).c_str(), "in [2, 8]"),
                 return ge::GRAPH_FAILED);
     for (size_t i = 0; i < xDims; i++) {
         int64_t curDim = xShape.GetDim(i);
