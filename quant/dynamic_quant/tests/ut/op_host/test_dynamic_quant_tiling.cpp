@@ -1168,9 +1168,8 @@ TEST_F(DynamicQuantTiling, dynamic_quant_tiling_regbase_01)
 
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
 
-    EXPECT_EQ(
-        tiling_data_result,
-        "4398046511144 17179869192 17179869187 3 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1191182336 ");
+    EXPECT_EQ(tiling_data_result,
+              "40 1024 8 4 3 4 3 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1191182336 ");
 }
 
 TEST_F(DynamicQuantTiling, dynamic_quant_tiling_regbase_02)
@@ -1262,9 +1261,8 @@ TEST_F(DynamicQuantTiling, dynamic_quant_tiling_regbase_02)
 
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
 
-    EXPECT_EQ(
-        tiling_data_result,
-        "4398046511144 17179869192 17179869187 3 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1191182336 ");
+    EXPECT_EQ(tiling_data_result,
+              "40 1024 8 4 3 4 3 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1191182336 ");
 }
 
 TEST_F(DynamicQuantTiling, dynamic_quant_tiling_regbase_03)
@@ -1357,7 +1355,7 @@ TEST_F(DynamicQuantTiling, dynamic_quant_tiling_regbase_03)
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
 
     EXPECT_EQ(tiling_data_result,
-              "48378511622145 4294967297 4294967296 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1191182336 ");
+              "1 11264 1 1 0 1 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1191182336 ");
 }
 
 TEST_F(DynamicQuantTiling, dynamic_quant_tiling_regbase_04)
@@ -1858,8 +1856,8 @@ TEST_F(DynamicQuantTiling, dynamic_quant_tiling_largeShape_db_01)
 
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
 
-    EXPECT_EQ(tiling_data_result, "116758685941800 231928234009 4294967349 69269232549889 47489453391873 0 1 0 0 0 0 0 "
-                                  "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1191182336 ");
+    EXPECT_EQ(tiling_data_result, "40 27185 25 54 53 1 1 16128 1 11057 0 0 1 0 0 0 0 0 0 0 0 0 0 0 "
+                                  "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1191182336 ");
 }
 
 TEST_F(DynamicQuantTiling, dynamic_quant_tiling_regbase_empty_tensor)
