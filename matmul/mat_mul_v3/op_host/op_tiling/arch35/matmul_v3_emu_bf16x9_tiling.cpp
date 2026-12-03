@@ -213,7 +213,7 @@ uint64_t MatMulV3EmuBf16x9Tiling::CalcWorkspaceBytes() const
     const uint64_t kLen = ops::CeilDiv(numKT, kSplit_);
     const uint64_t gCnt = ops::CeilDiv(numKT, kLen);
     const uint64_t compBytes = (3UL * aTileCnt * teA + 3UL * bTileCnt * teB) * 2UL;
-    const uint64_t accBytes = accCnt_ * gCnt * cTileCnt * 4UL * teC * 4UL;
+    const uint64_t accBytes = accCnt_ * gCnt * cTileCnt * EMU_ACC_COUNT * teC * EMU_FP32_SIZE;
     return ops::CeilAlign(compBytes + accBytes, EMU_WORKSPACE_ALIGN);
 }
 

@@ -49,7 +49,11 @@ private:
     static constexpr uint64_t EMU_TILE_CAP = 128UL; // keeps kl0 at 64 and baseK headroom (device sweep)
     static constexpr uint64_t EMU_BASIC_BLOCK = 16UL;
     static constexpr uint64_t EMU_COMPONENT_COUNT = 3UL; // 3 BF16 components = 3 L0 slots / (3 x DB) L1 slots
-    static constexpr uint64_t EMU_ACC_COUNT = 4UL;       // 9-mmad buckets
+    // L0C/acc bucket count: must match the kernel build (ops-tensor
+    // emu_wks_layout.h EMU_WKS_ACC_COUNT). 3 = lossless normalized split
+    // (default; 9 mmads fold into scale buckets 1 / 2^8 / 2^16), 4 = legacy
+    // differential split (EMU_BF16X9_LEGACY_DIFF_SPLIT=1).
+    static constexpr uint64_t EMU_ACC_COUNT = 3UL;
     static constexpr uint64_t EMU_BF16_SIZE = 2UL;
     static constexpr uint64_t EMU_FP32_SIZE = 4UL;
     static constexpr uint64_t EMU_PROLOGUE_BYTES_PER_ELEM = 6UL; // fp32 in + bf16 out
