@@ -316,13 +316,13 @@ def _mx_quantize(
         raise RuntimeError(
             f"Input tensor to be quantized should be numpy array. But got {type(fp_array)}"
         )
+    if fp_array.dtype.name == "float64":
+        # ttk --golden-mode Promote 会把 fp32 抬成 float64，这里降回 float32 按算子口径计算
+        fp_array = fp_array.astype("float32")
     if fp_array.dtype.name not in ("bfloat16", "float16", "float32"):
         raise RuntimeError(
             f"Dtype of input tensor to be quantized is not supported: {fp_array.dtype.name}"
         )
-    if fp_array.dtype.name == "float64":
-        # ttk --golden-mode Promote 会把 fp32 抬成 float64，这里降回 float32 按算子口径计算
-        fp_array = fp_array.astype("float32")
     if mx_ele_dtype not in (
         "float4_e2m1",
         "float4_e1m2",

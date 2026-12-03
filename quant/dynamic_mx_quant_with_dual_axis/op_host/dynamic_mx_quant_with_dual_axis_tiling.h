@@ -47,7 +47,6 @@ struct DynamicMxQuantWithDualAxisTilingParam {
     int64_t dimNeg1Tail{0};
     int64_t groupPerUb{0};
     int64_t bytesOfInputType{2};
-    int64_t bytesOfReciprocal{2};
     int64_t totalTaskNum{0};
     int64_t blockPerHeadCore{0};
     int64_t blockPerTailCore{0};

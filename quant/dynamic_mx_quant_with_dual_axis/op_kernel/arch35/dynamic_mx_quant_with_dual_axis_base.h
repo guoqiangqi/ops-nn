@@ -199,7 +199,6 @@ private:
     TBuf<TPosition::VECCALC> mxScale2ReciprocalBuf;
     TBuf<TPosition::VECCALC> tmpScale2Buf;
     TBuf<TPosition::VECCALC> xFp32Buf;
-    TBuf<TPosition::VECCALC> xBf16TruncBuf;
 
     // gm
     GlobalTensor<xGmDtype> xGm1_;
@@ -335,12 +334,10 @@ DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, sc
     LocalTensor<uint16_t> mxScale1ReciprocalLocal = mxScale1ReciprocalBuf.Get<uint16_t>();
     LocalTensor<uint16_t> mxScale2ReciprocalLocal = mxScale2ReciprocalBuf.Get<uint16_t>();
     LocalTensor<uint8_t> tmpScale2Local = tmpScale2Buf.Get<uint8_t>();
-    if constexpr (kFp32In) {
-        // fp32 路径 UB 复用会残留脏数据；scale2 的补位/未配对块区域必须为 0（bf16 依赖缓冲天然为 0）。
-        // post-loop 的 Interleave 按偶数对处理，calcBlockLoop 为奇数时会读写未写入的补位行。
-        Duplicate<uint8_t>(mxScale2, static_cast<uint8_t>(0), static_cast<uint32_t>(mxScale2BufferSize_));
-        Duplicate<uint8_t>(tmpScale2Local, static_cast<uint8_t>(0), static_cast<uint32_t>(mxScale2BufferSize_));
-    }
+    // scale2 的补位/未配对块区域必须为 0：post-loop 的 Interleave 按偶数对处理，
+    // calcBlockLoop 为奇数时会读写未写入的补位行；不能依赖 UB 残留为 0（所有 dtype 统一清零）。
+    Duplicate<uint8_t>(mxScale2, static_cast<uint8_t>(0), static_cast<uint32_t>(mxScale2BufferSize_));
+    Duplicate<uint8_t>(tmpScale2Local, static_cast<uint8_t>(0), static_cast<uint32_t>(mxScale2BufferSize_));
 
     __ubuf__ xDtype* xAddr = nullptr;
     if constexpr (!kFp32In) {
@@ -355,12 +352,8 @@ DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, sc
     auto mxScale1ReciprocalAddr = (__ubuf__ uint16_t*)mxScale1ReciprocalLocal.GetPhyAddr();
     auto mxScale2ReciprocalAddr = (__ubuf__ uint16_t*)mxScale2ReciprocalLocal.GetPhyAddr();
 
-    // fp32 输入时，scale 使用 TRUNC 截断版本（指数=真 fp32 指数）；Y 仍用 inQueue 的 RINT 版本
+    // scale 计算在非 fp32 分支使用 xAddr；fp32 分支一律使用 xFp32YAddr（见下方）
     __ubuf__ xDtype* scaleXAddr = xAddr;
-    if constexpr (IsSameType<xGmDtype, float>::value && IsSameType<xDtype, bfloat16_t>::value) {
-        LocalTensor<xDtype> xTrunc = xBf16TruncBuf.template Get<xDtype>();
-        scaleXAddr = (__ubuf__ xDtype*)xTrunc.GetPhyAddr();
-    }
     // fp32 输入时，Y 元素用原始 fp32 数据（真 fp32）；否则为 nullptr
     __ubuf__ float* xFp32YAddr = nullptr;
     if constexpr (IsSameType<xGmDtype, float>::value && IsSameType<xDtype, bfloat16_t>::value) {
@@ -435,7 +428,8 @@ DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, sc
             }
         }
 
-        ComputeYVf(dataLen, blockSize_, xAddr + xOffset, mxScale1ReciprocalAddr + scale1ReciprocalOffset,
+        ComputeYVf(dataLen, blockSize_, (xFp32YAddr == nullptr) ? (xAddr + xOffset) : nullptr,
+                   mxScale1ReciprocalAddr + scale1ReciprocalOffset,
                    mxScale2ReciprocalAddr + scale2ReciprocalOffset, y1Addr + yOffset, y2Addr + yOffset,
                    (xFp32YAddr == nullptr) ? nullptr : xFp32YAddr + xOffset);
     }
@@ -491,7 +485,8 @@ DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype, y2Dtype, roundMode, sc
                     mxScale2ReciprocalAddr + scale2ReciprocalOffset);
             }
         }
-        ComputeYVf(dataLen, static_cast<uint16_t>(calcBlockTail), xAddr + xOffset,
+        ComputeYVf(dataLen, static_cast<uint16_t>(calcBlockTail),
+                   (xFp32YAddr == nullptr) ? (xAddr + xOffset) : nullptr,
                    mxScale1ReciprocalAddr + scale1ReciprocalOffset, mxScale2ReciprocalAddr + scale2ReciprocalOffset,
                    y1Addr + yOffset, y2Addr + yOffset, (xFp32YAddr == nullptr) ? nullptr : xFp32YAddr + xOffset);
     }
@@ -2601,9 +2596,6 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype,
         SetFlag<HardEvent::MTE2_V>(eventIDMte2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIDMte2ToV);
 
-        // fp32 路径：Y 用 fp32 原数据、scale 用 TRUNC 截断版本；不再生成/使用 RINT 的 inQueue bf16
-        LocalTensor<xDtype> xTrunc = xBf16TruncBuf.template Get<xDtype>();
-        Cast(xTrunc, xFp32, RoundMode::CAST_TRUNC, static_cast<uint32_t>(blockCount * ubRowLen_));
     } else {
         // 第一行第一块到第二行的第一块，间隔长度
         int64_t rightPadding = ops::CeilAlign(static_cast<int64_t>(dataLen * sizeof(xDtype)), UBBlockSize_) /
@@ -2730,7 +2722,6 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, xGmDtype, y1Dtype,
         // fp32 输入：额外一块 float 中转 UB，用于导入后转成计算 dtype(bf16)
         pipe_->InitBuffer(xFp32Buf, ubRowLen_ * ubRowCount_ * sizeof(xGmDtype));
         // 额外一块 TRUNC 截断的 bf16 buffer：截断保留 fp32 指数，供 scale 计算得到真 fp32 的 amax 指数
-        pipe_->InitBuffer(xBf16TruncBuf, ubRowLen_ * ubRowCount_ * sizeof(xDtype));
     }
     pipe_->InitBuffer(mxScaleQueue1, DB_BUFFER, mxScale1BufferSize_);
     pipe_->InitBuffer(mxScaleQueue2, DB_BUFFER, mxScale2BufferSize_);
