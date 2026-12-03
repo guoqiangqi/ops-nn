@@ -8,22 +8,27 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/**
- * NOTE: Portions of this code were AI-generated and have been
- * technically reviewed for functional accuracy and security
- */
+#ifndef MATMUL_COMMON_TESTS_UT_NPU_ARCH_MOCK_H_
+#define MATMUL_COMMON_TESTS_UT_NPU_ARCH_MOCK_H_
 
-#ifndef ACTS_ULQ_STRUCT_H_
-#define ACTS_ULQ_STRUCT_H_
+#include <cstdint>
+#include <map>
+#include <string>
 
-#include "ascendc/host_api/tiling/template_argument.h"
+#include "platform/platform_info.h"
 
-#define ACTS_ULQ_RANK_4 4
-#define ACTS_ULQ_RANK_8 8
+namespace ops {
+namespace ut {
 
-ASCENDC_TPL_ARGS_DECL(ActsULQ, ASCENDC_TPL_UINT_DECL(RANK, 8, ASCENDC_TPL_UI_LIST, ACTS_ULQ_RANK_4, ACTS_ULQ_RANK_8));
+inline void RegisterNpuArchResource(const std::string& socVersion, int32_t npuArch)
+{
+    auto& platformInfo = fe::PlatformInfoManager::Instance().platform_infos_map_[socVersion];
+    platformInfo.Init();
+    std::map<std::string, std::string> version = {{"NpuArch", std::to_string(npuArch)}};
+    platformInfo.SetPlatformRes("version", version);
+}
 
-ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, ACTS_ULQ_RANK_4)),
-                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, ACTS_ULQ_RANK_8)));
+} // namespace ut
+} // namespace ops
 
-#endif // ACTS_ULQ_STRUCT_H_
+#endif // MATMUL_COMMON_TESTS_UT_NPU_ARCH_MOCK_H_
