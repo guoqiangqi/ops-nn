@@ -12,7 +12,10 @@
 
 import numpy as np
 
-__golden__ = {"kernel": {"rms_norm_grad": "rms_norm_grad_golden"}}
+__golden__ = {
+    "kernel": {"rms_norm_grad": "rms_norm_grad_golden"},
+    "aclnn": {"aclnnRmsNormGrad": "aclnn_rms_norm_grad_golden"},
+}
 
 
 def _prod_func(src_list):
@@ -99,3 +102,32 @@ def rms_norm_grad_golden(dy, x, rstd, gamma, **kwargs):
     dgamma = dgamma.reshape(gamma_torch.shape).to(torch.float32)
 
     return dx, dgamma.numpy()
+
+
+def aclnn_rms_norm_grad_golden(
+    dy, x, rstd, gamma, dxOut=None, dgammaOut=None, **kwargs
+):
+    """ACLNN golden：torch 入/出，返回 [dx, dgamma]。
+
+    参数位置跟随 aclnnRmsNormGradGetWorkspaceSize（不含 workspaceSize 与 executor），
+    dxOut/dgammaOut 为输出占位参数，不参与计算；复用 kernel golden 的数值逻辑。
+    """
+    import torch
+
+    def _to_np(t):
+        if torch.is_tensor(t):
+            t = t.detach().cpu()
+            if t.dtype == torch.bfloat16:
+                return t.view(torch.int16).numpy().view(np.dtype("bfloat16"))
+            return t.numpy()
+        return t
+
+    def _to_torch(arr):
+        if arr.dtype.name == "bfloat16":
+            return torch.from_numpy(arr.view(np.int16)).view(torch.bfloat16)
+        return torch.from_numpy(arr)
+
+    dx, dgamma = rms_norm_grad_golden(
+        _to_np(dy), _to_np(x), _to_np(rstd), _to_np(gamma)
+    )
+    return [_to_torch(dx), _to_torch(dgamma)]
