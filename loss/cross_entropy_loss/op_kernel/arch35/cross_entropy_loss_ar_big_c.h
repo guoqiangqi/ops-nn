@@ -34,10 +34,10 @@ static constexpr int32_t VF_LEN_B32 = platform::GetVRegSize() / sizeof(float);
 static constexpr int32_t ONE_BLOCK_SIZE = platform::GetUbBlockSize();
 static constexpr int32_t ONE_BLOCK_NUM_B32 = ONE_BLOCK_SIZE / sizeof(float);
 static constexpr uint32_t REDUCE_NUM = 24; // loss weight smooth都需要reduce成1个数，所以需要预留 3*8=24这么多数
-static constexpr int32_t CONST_3 = 3;   // loss weight smooth各1个数，总共3个
-static constexpr int32_t CONST_32 = 32; // 避免出发cacheline 128 / 4 = 32
-static constexpr int32_t CONST_64 = 64; // N方向固定成64
-static constexpr int32_t CONST_96 = 96; // loss weight smooth reduce后的结果ub大小，3*8*4=96
+static constexpr int32_t CONST_3 = 3;      // loss weight smooth各1个数，总共3个
+static constexpr int32_t CONST_32 = 32;    // 避免出发cacheline 128 / 4 = 32
+static constexpr int32_t CONST_64 = 64;    // N方向固定成64
+static constexpr int32_t CONST_96 = 96;    // loss weight smooth reduce后的结果ub大小，3*8*4=96
 static constexpr float MIN_FP32 = -3.402823466e+38;
 
 constexpr static CastTrait castB32ToB16 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
