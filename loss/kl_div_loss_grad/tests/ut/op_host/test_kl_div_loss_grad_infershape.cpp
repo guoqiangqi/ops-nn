@@ -230,7 +230,7 @@ TEST_F(KlDivLossGradInfershapeTest, kl_div_loss_grad_broadcast_target_exceeds_in
 }
 
 // 负例：grad与input满足broadcast关系，但grad的shape不能广播到y（broadcast(input,target)）的shape
-//（grad [3,2] 与 y [3,5]，dim1上2与5冲突）
+// （grad [3,2] 与 y [3,5]，dim1上2与5冲突）
 TEST_F(KlDivLossGradInfershapeTest, kl_div_loss_grad_grad_not_broadcast_to_y_failed)
 {
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("KlDivLossGrad")->infer_shape;

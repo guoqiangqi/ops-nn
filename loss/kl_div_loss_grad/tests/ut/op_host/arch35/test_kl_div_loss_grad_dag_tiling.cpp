@@ -733,12 +733,12 @@ TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_target_exceeds_input_fail
     std::string reduction = "mean";
     bool logTarget = false;
     uint64_t tilingKey = 0;
-    DoKlDivLossGradStatusCase(gradShape, inputShape, targetShape, outputShape, ge::DT_FLOAT, ge::DT_FLOAT,
-                              ge::DT_FLOAT, ge::DT_FLOAT, reduction, logTarget, ge::GRAPH_FAILED, tilingKey);
+    DoKlDivLossGradStatusCase(gradShape, inputShape, targetShape, outputShape, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                              ge::DT_FLOAT, reduction, logTarget, ge::GRAPH_FAILED, tilingKey);
 }
 
 // 负例：grad与self满足broadcast关系（[2048,2,48]与[2048,1,48]），但grad的shape不能广播到y的shape
-//（broadcast([2048,2,48],[2048,1,48])=[2048,2,48] != y=[2048,1,48]），tiling阶段拒绝
+// （broadcast([2048,2,48],[2048,1,48])=[2048,2,48] != y=[2048,1,48]），tiling阶段拒绝
 TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_grad_exceeds_output_failed)
 {
     std::initializer_list<int64_t> gradShape = {2048, 2, 48};
@@ -748,6 +748,6 @@ TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_grad_exceeds_output_faile
     std::string reduction = "mean";
     bool logTarget = false;
     uint64_t tilingKey = 0;
-    DoKlDivLossGradStatusCase(gradShape, inputShape, targetShape, outputShape, ge::DT_FLOAT, ge::DT_FLOAT,
-                              ge::DT_FLOAT, ge::DT_FLOAT, reduction, logTarget, ge::GRAPH_FAILED, tilingKey);
+    DoKlDivLossGradStatusCase(gradShape, inputShape, targetShape, outputShape, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                              ge::DT_FLOAT, reduction, logTarget, ge::GRAPH_FAILED, tilingKey);
 }

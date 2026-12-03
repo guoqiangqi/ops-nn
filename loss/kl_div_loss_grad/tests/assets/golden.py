@@ -60,7 +60,6 @@ def kl_div_loss_grad_golden(
         value.astype(np.float32) if value.dtype == np.float64 else value
         for value in (grad, input_, target)
     )
-    grad_shape = grad.shape
     input_shape = input_.shape
     target_shape = target.shape
     dtype = input_.dtype
