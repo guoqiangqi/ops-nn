@@ -113,6 +113,34 @@ struct IndexPutAdd {
     }
 };
 
+// indexPut byte-CAS add for accumulate mode on 8-bit integers.
+// asc_atomic_add provides no int8/uint8 overload, so the update is applied
+// with a word-granular CAS that rewrites only the target byte; byte-level
+// mod-256 addition is equivalent to the reference semantics (accumulate in
+// int64, then cast back with wraparound).
+template <typename T>
+struct IndexPutAddByteCas {
+    __simt_callee__ __aicore__ inline IndexPutAddByteCas() {}
+    __simt_callee__ __aicore__ inline void operator()(__gm__ T* output, __gm__ T* input, uint64_t i, uint64_t idx)
+    {
+        // The GM base is at least 32-byte aligned, so the 32-bit word holding
+        // byte idx is base + (idx >> 2) and only the target byte is modified.
+        __gm__ uint32_t* wordPtr = (__gm__ uint32_t*)output + (idx >> 2);
+        uint32_t shift = static_cast<uint32_t>(idx & 3U) * 8U;
+        uint32_t addend = static_cast<uint32_t>(static_cast<uint8_t>(input[i]));
+        uint32_t old = *wordPtr;
+        while (true) {
+            uint32_t byte = (old >> shift) & 0xFFU;
+            uint32_t newWord = (old & ~(0xFFU << shift)) | (((byte + addend) & 0xFFU) << shift);
+            uint32_t prev = asc_atomic_cas(wordPtr, old, newWord);
+            if (prev == old) {
+                return;
+            }
+            old = prev;
+        }
+    }
+};
+
 /*
 occasion 1: those indexed dimensions are continuous
     x shape = (a, b, c, d)
