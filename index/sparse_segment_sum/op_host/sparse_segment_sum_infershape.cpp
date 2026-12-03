@@ -15,6 +15,7 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "runtime/infer_shape_context.h"
+#include "runtime/infer_shape_range_context.h"
 #include "runtime/storage_shape.h"
 #include "util/const_util.h"
 #include "util/shape_util.h"
@@ -28,6 +29,7 @@ static constexpr size_t kInputIndex1 = 1U;
 static constexpr size_t kInputIndex2 = 2U;
 static constexpr size_t kOutputIndex0 = 0U;
 static constexpr int64_t kRank1 = 1;
+static constexpr int64_t kNum0 = 0;
 static constexpr int64_t kNum1 = 1;
 static constexpr int64_t kUnknownDim = -1;
 
@@ -266,8 +268,88 @@ static ge::graphStatus InferDtypeForSparseSegmentSum(gert::InferDataTypeContext*
     return context->SetOutputDataType(kOutputIndex0, x_data_type);
 }
 
+template <typename T>
+static bool GetSegmentIdAt(const gert::Tensor* segmentIdsTensor, int64_t index, int64_t& segmentId)
+{
+    const T* segmentIdsData = segmentIdsTensor->GetData<T>();
+    if (segmentIdsData == nullptr) {
+        return false;
+    }
+    segmentId = static_cast<int64_t>(segmentIdsData[index]);
+    return true;
+}
+
+static int64_t GetMinSegmentNum(const gert::Shape* segmentIdsMin)
+{
+    return (segmentIdsMin->GetShapeSize() >= kNum1) ? kNum1 : kNum0;
+}
+
+static ge::graphStatus InferShapeRangeForSparseSegmentSum(gert::InferShapeRangeContext* context)
+{
+    OP_LOGI(context->GetNodeName(), "Begin to do InferShapeRangeForSparseSegmentSum");
+    auto xRange = context->GetInputShapeRange(kInputIndex0);
+    auto segmentIdsRange = context->GetInputShapeRange(kInputIndex2);
+    auto segmentIdsTensorRange = context->GetInputTensorRange(kInputIndex2);
+    auto yRange = context->GetOutputShapeRange(kOutputIndex0);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, xRange);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, xRange->GetMin());
+    OPS_CHECK_NULL_WITH_CONTEXT(context, xRange->GetMax());
+    OPS_CHECK_NULL_WITH_CONTEXT(context, segmentIdsRange);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, segmentIdsRange->GetMin());
+    OPS_CHECK_NULL_WITH_CONTEXT(context, segmentIdsRange->GetMax());
+    OPS_CHECK_NULL_WITH_CONTEXT(context, segmentIdsTensorRange);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, segmentIdsTensorRange->GetMax());
+    OPS_CHECK_NULL_WITH_CONTEXT(context, yRange);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, yRange->GetMin());
+    OPS_CHECK_NULL_WITH_CONTEXT(context, yRange->GetMax());
+
+    const gert::Shape* xMin = xRange->GetMin();
+    const gert::Shape* xMax = xRange->GetMax();
+    const gert::Shape* segmentIdsMin = segmentIdsRange->GetMin();
+    const gert::Shape* segmentIdsMax = segmentIdsRange->GetMax();
+    OP_LOGE_IF(!IsUnknownRank(*xMax) && static_cast<int64_t>(xMax->GetDimNum()) < kRank1, ge::GRAPH_FAILED,
+               context->GetNodeName(), "Input x should be at least 1-D.");
+    OP_LOGE_IF(!IsUnknownRank(*segmentIdsMax) && static_cast<int64_t>(segmentIdsMax->GetDimNum()) != kRank1,
+               ge::GRAPH_FAILED, context->GetNodeName(), "Input segment_ids must be 1-D.");
+
+    int64_t dim0Min = GetMinSegmentNum(segmentIdsMin);
+    int64_t dim0Max = kUnknownDim;
+    const gert::Tensor* segmentIdsTensor = segmentIdsTensorRange->GetMax();
+    if (segmentIdsMax->GetShapeSize() == kNum0) {
+        dim0Min = kNum0;
+        dim0Max = kNum0;
+    } else if (IsConstTensor(segmentIdsTensor) && segmentIdsTensor->GetShapeSize() > kNum0) {
+        int64_t maxSegmentId = 0;
+        const int64_t lastIndex = segmentIdsTensor->GetShapeSize() - kNum1;
+        bool canGetMaxSegmentId = false;
+        if (segmentIdsTensor->GetDataType() == DT_INT32) {
+            canGetMaxSegmentId = GetSegmentIdAt<int32_t>(segmentIdsTensor, lastIndex, maxSegmentId);
+        } else if (segmentIdsTensor->GetDataType() == DT_INT64) {
+            canGetMaxSegmentId = GetSegmentIdAt<int64_t>(segmentIdsTensor, lastIndex, maxSegmentId);
+        }
+        if (canGetMaxSegmentId) {
+            dim0Min = maxSegmentId + kNum1;
+            dim0Max = maxSegmentId + kNum1;
+        }
+    }
+
+    const int64_t xRank = static_cast<int64_t>(xMax->GetDimNum());
+    gert::Shape* yMin = yRange->GetMin();
+    gert::Shape* yMax = yRange->GetMax();
+    yMin->SetDimNum(static_cast<size_t>(xRank));
+    yMax->SetDimNum(static_cast<size_t>(xRank));
+    yMin->SetDim(kOutputIndex0, dim0Min);
+    yMax->SetDim(kOutputIndex0, dim0Max);
+    for (int64_t i = kNum1; i < xRank; ++i) {
+        yMin->SetDim(static_cast<size_t>(i), xMin->GetDim(i));
+        yMax->SetDim(static_cast<size_t>(i), xMax->GetDim(i));
+    }
+    return GRAPH_SUCCESS;
+}
+
 IMPL_OP_INFERSHAPE(SparseSegmentSum)
     .InputsDataDependency({kInputIndex2})
     .InferShape(InferShapeForSparseSegmentSum)
+    .InferShapeRange(InferShapeRangeForSparseSegmentSum)
     .InferDataType(InferDtypeForSparseSegmentSum);
 } // namespace ops
