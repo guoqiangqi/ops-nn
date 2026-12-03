@@ -21,11 +21,11 @@ constexpr uint32_t LANES = 32;
 constexpr uint32_t OFFSET_BITS = 16;
 constexpr uint32_t OFFSET_MASK = BUCKET - 1;
 constexpr uint32_t SPARSE_LIMIT = 2048;
-constexpr uint32_t SORT_CHUNK = 8192;
+constexpr uint32_t SORT_CHUNK = 11264;
 constexpr uint32_t SORT_INPUT_BYTES = SORT_CHUNK * (sizeof(uint8_t) + sizeof(uint32_t));
 constexpr uint8_t INVALID_BUCKET = UINT8_MAX;
 // CANN radix sort with uint8 keys, uint32 source/destination payloads and no source reuse.
-static_assert(2 * SORT_INPUT_BYTES + 57856 <= UB_BYTES);
+static_assert(2 * SORT_INPUT_BYTES + 79360 <= UB_BYTES);
 static_assert(2 * MICRO * (sizeof(int64_t) + sizeof(uint16_t)) <= SORT_INPUT_BYTES);
 static_assert(CHUNK < BUCKET && MAX_BUCKETS % LANES == 0);
 static_assert(2 * MICRO * (sizeof(int64_t) + sizeof(uint16_t)) <= SCR);
@@ -221,15 +221,17 @@ __aicore__ inline void Produce(LocalTensor<uint8_t> bytes, GlobalTensor<int64_t>
         Fence<HardEvent::MTE3_MTE2>();
     }
 }
-__simt_vf__ __aicore__ LAUNCH_BOUND(512) inline void WriteSortedDirectory(__ubuf__ uint8_t* keys,
-                                                                          __ubuf__ uint32_t* edges,
-                                                                          __gm__ uint32_t* directory, uint32_t n,
-                                                                          uint32_t buckets, uint32_t pitch,
-                                                                          uint32_t chunk)
+__simt_vf__ __aicore__ LAUNCH_BOUND(1024) inline void WriteSortedDirectory(__ubuf__ uint8_t* keys,
+                                                                           __ubuf__ uint32_t* edges,
+                                                                           __gm__ uint32_t* directory, uint32_t n,
+                                                                           uint32_t buckets, uint32_t pitch,
+                                                                           uint32_t chunk)
 {
     const uint32_t lane = threadIdx.x;
-    edges[lane] = 0;
-    edges[MAX_BUCKETS + lane] = 0;
+    if (lane < MAX_BUCKETS) {
+        edges[lane] = 0;
+        edges[MAX_BUCKETS + lane] = 0;
+    }
     asc_syncthreads();
     for (uint32_t j = lane; j < n; j += blockDim.x) {
         const uint32_t b = keys[j];
@@ -270,11 +272,14 @@ __aicore__ inline void ProduceSorted(LocalTensor<uint8_t> bytes, GlobalTensor<in
         StreamInputs<MICRO, InputMode::PACK_KEYS>(bytes[SORT_INPUT_BYTES], ig, ug, base + g * SORT_CHUNK, n, varSize,
                                                   nullptr, nullptr, (__ubuf__ uint32_t*)records.GetPhyAddr(), nullptr,
                                                   (__ubuf__ uint8_t*)keys.GetPhyAddr());
+        PipeBarrier<PIPE_V>();
         AscendC::Sort<uint8_t, uint32_t, false, config>(sortedKeys, sortedRecords, keys, records, tmp, n);
-        asc_vf_call<WriteSortedDirectory>(dim3(MAX_BUCKETS), (__ubuf__ uint8_t*)sortedKeys.GetPhyAddr(),
-                                          (__ubuf__ uint32_t*)tmp.GetPhyAddr(), directory, n, buckets, pitch, g);
+        PipeBarrier<PIPE_V>();
         Fence<HardEvent::V_MTE3>();
         DataCopyPad(pg[g * SORT_CHUNK], sortedRecords, DataCopyExtParams{1, n * uint32_t(sizeof(uint32_t)), 0, 0, 0});
+        asc_vf_call<WriteSortedDirectory>(dim3(1024), (__ubuf__ uint8_t*)sortedKeys.GetPhyAddr(),
+                                          (__ubuf__ uint32_t*)tmp.GetPhyAddr(), directory, n, buckets, pitch, g);
+        Fence<HardEvent::V_MTE2>();
         Fence<HardEvent::MTE3_MTE2>();
     }
 }
