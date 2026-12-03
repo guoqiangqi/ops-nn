@@ -61,7 +61,8 @@ constexpr event_t OVL_W1_FREE_A = (event_t)2, OVL_W1_FREE_B = (event_t)3;
 constexpr event_t OVL_W2_FREE_A = (event_t)4, OVL_W2_FREE_B = (event_t)5;
 
 // overlap 执行器：模板参选择权重整套落位或环形逐段补装。
-template <typename C, bool W1_RING = false, bool W2_RING = false, typename TilingT = FusedMultiConv2dTilingData>
+template <typename C, bool W1_RING = false, bool W2_RING = false, typename TilingT = FusedMultiConv2dTilingData,
+          bool REUSE = false>
 class OverlapExecutor {
     using FmT = typename C::FmT;
     using WtT = typename C::WtT;
@@ -149,7 +150,15 @@ public:
         if (taskBegin >= taskEnd) {
             return;
         }
+        if constexpr (REUSE) {
+            // ring 权重须在 Bootstrap 预装前备好段数（增量 band 的 M 块更少）。
+            ComputeReuseStreamTotals();
+        }
         Bootstrap();
+        if constexpr (REUSE) {
+            RunReuse();
+            return;
+        }
         // ring 层总段数 = 每 band 全部 M 块 × 每块 K 段。
         if constexpr (W1_RING || W2_RING) {
             BandCtx probe;
@@ -178,6 +187,182 @@ public:
 
         const int lastSlot = (fixPingpong - 1) & 1;
         Conv2Band(taskEnd - 1, bandCtx[lastSlot], lastSlot);
+    }
+
+    // ---- mid halo 复用：单 band 布局描述 ----
+    struct ReuseDesc {
+        BandCtx b;
+        int mStartBase, mTotal, storeStride, dstShift, mOffset, l1H;
+        bool usePads, interior;
+    };
+
+    __aicore__ inline bool IsInteriorBand(int task)
+    {
+        BandCtx tb;
+        MakeBand(task, tb);
+        return (tb.padT2 == 0) && (tb.padB2 == 0) && (tb.midReal == (int)tiling.midRows);
+    }
+
+    // 依据 groupStart/needFull 顺序推进，计算一个 band 的复用布局。
+    __aicore__ inline void ComputeReuseDesc(int task, ReuseDesc& d, int& groupStart, bool& needFull)
+    {
+        const int advance = (int)tiling.stride2 * (int)tiling.hb;
+        const int capRows = (int)tiling.midRows * (int)tiling.midBufferCount;
+        MakeBand(task, d.b);
+        d.mStartBase = 0;
+        d.mTotal = 0;
+        d.storeStride = 0;
+        d.dstShift = 0;
+        d.mOffset = 0;
+        d.l1H = 0;
+        d.usePads = false;
+        d.interior = (d.b.padT2 == 0) && (d.b.padB2 == 0) && (d.b.midReal == (int)tiling.midRows);
+        if (!d.interior) {
+            // 边界 band：band 相对布局（pitch=midReal）并保留垂直 pad，随后强制整窗重算。
+            groupStart = d.b.aMid;
+            needFull = true;
+            d.usePads = true;
+            return;
+        }
+        const int delta = d.b.aMid - groupStart;
+        if (advance <= 0 || advance >= (int)tiling.midRows || needFull || delta < 0 ||
+            delta + (int)tiling.midRows > capRows) {
+            // 整窗重算：把 CAP 行缓冲的行 [0, midRows) 填满，后续按 advance 滑动。
+            groupStart = d.b.aMid;
+            needFull = false;
+            d.storeStride = capRows * d.b.wSub;
+            d.l1H = capRows;
+        } else {
+            // 增量：只算本 band 末尾 advance 行，写到窗口尾部（环形行 delta+midRows-advance）。
+            d.mStartBase = (d.b.midReal - advance) * d.b.wSub;
+            d.mTotal = advance * d.b.wSub;
+            d.storeStride = capRows * d.b.wSub;
+            d.dstShift = delta * d.b.wSub + d.mStartBase;
+            d.mOffset = delta * d.b.wSub;
+            d.l1H = capRows;
+        }
+    }
+
+    // 复用路径的 ring 权重记账：按与运行时一致的复用布局预统计每层段数。
+    // 增量 band 的 conv1 M 块更少，须用 ComputeReuseDesc 得到的 mTotal 计算 tileN，
+    // 否则环槽总段数与实际消费不符（过小会死等、过大则浪费预装）。须在 Bootstrap 预装前调用。
+    __aicore__ inline void ComputeReuseStreamTotals()
+    {
+        if constexpr (W1_RING || W2_RING) {
+            int groupStart = 0;
+            bool needFull = true;
+            ReuseDesc d;
+            for (int task = taskBegin; task < taskEnd; ++task) {
+                ComputeReuseDesc(task, d, groupStart, needFull);
+                const int mt = (d.mTotal != 0) ? d.mTotal : d.b.conv1MPerBand;
+                const int tn1 = (mt + (int)tiling.mMax1 - 1) / (int)tiling.mMax1;
+                w1StreamTotal += tn1 * tiling.l0bChunks1;
+                w2StreamTotal += d.b.conv2TileN * tiling.l0bChunks2;
+            }
+        }
+    }
+
+    // 连续 interior band 的 2-back 软流水：conv1(b) 与 conv2(b-1) 并行，
+    // 因增量新行与 conv2(b-2) 窗口不相交、且奇偶事件保证 conv2(b-2) 已完成，故安全。
+    __aicore__ inline void RunReuseInterior(int lo, int hi, int& groupStart, bool& needFull)
+    {
+        const int advance = (int)tiling.stride2 * (int)tiling.hb;
+        // resync 整窗重算（mTotal==0 且非首个 band）会把 delta 复位 0，环行->mid 行映射与
+        // conv2(t-1) 窗口不一致。仅当 midRows%advance!=0 时两者才会重叠，此时须先 drain
+        // conv2(t-1) 的 MTE1 读再整窗写；整除（含 hb==1）时重叠为空，保持原流水不变。
+        const bool drainResync = ((int)tiling.midRows % advance) != 0;
+        ReuseDesc prev, cur;
+        ComputeReuseDesc(lo, prev, groupStart, needFull);
+        LoadFmap(lo, prev.b, 0);
+        Conv1Band(lo, prev.b, 0, 0, prev.mStartBase, prev.mTotal, prev.storeStride, prev.dstShift);
+        int prevTask = lo;
+        int prevSlot = 0;
+        int slot = 1;
+        for (int t = lo + 1; t < hi; ++t) {
+            ComputeReuseDesc(t, cur, groupStart, needFull);
+            if (drainResync && cur.mTotal == 0) {
+                // 先跑完 conv2(t-1) 并 drain（Wait+Set 净零，不改变事件计数），再整窗重算。
+                Conv2Band(prevTask, prev.b, prevSlot, prev.mOffset, prev.l1H, prev.usePads);
+                WaitFlag<HardEvent::MTE1_FIX>(prevSlot ? OVL_MID_FREE_B : OVL_MID_FREE_A);
+                SetFlag<HardEvent::MTE1_FIX>(prevSlot ? OVL_MID_FREE_B : OVL_MID_FREE_A);
+                LoadFmap(t, cur.b, 0);
+                Conv1Band(t, cur.b, slot, 0, cur.mStartBase, cur.mTotal, cur.storeStride, cur.dstShift);
+            } else {
+                LoadFmap(t, cur.b, 0);
+                Conv1Band(t, cur.b, slot, 0, cur.mStartBase, cur.mTotal, cur.storeStride, cur.dstShift);
+                Conv2Band(prevTask, prev.b, prevSlot, prev.mOffset, prev.l1H, prev.usePads);
+            }
+            prev = cur;
+            prevTask = t;
+            prevSlot = slot;
+            slot ^= 1;
+        }
+        Conv2Band(prevTask, prev.b, prevSlot, prev.mOffset, prev.l1H, prev.usePads);
+    }
+
+    // 单个边界 band（chunk 首/尾）：严格串行并 drain，避免布局切换（pitch 变化）竞争。
+    __aicore__ inline void RunReuseBoundaryStep(int task, int& groupStart, bool& needFull)
+    {
+        ReuseDesc d;
+        ComputeReuseDesc(task, d, groupStart, needFull);
+        LoadFmap(task, d.b, 0);
+        Conv1Band(task, d.b, 0, 0, d.mStartBase, d.mTotal, d.storeStride, d.dstShift);
+        Conv2Band(task, d.b, 0, d.mOffset, d.l1H, d.usePads);
+        // 等本 band conv2 的 MTE1 读完，再放行下个 band 的 conv1 覆写。
+        WaitFlag<HardEvent::MTE1_FIX>(OVL_MID_FREE_A);
+        SetFlag<HardEvent::MTE1_FIX>(OVL_MID_FREE_A);
+    }
+
+    // 保守串行路径（advance 非法或非双槽时）：原已验证实现。
+    __aicore__ inline void RunReuseSerial()
+    {
+        int groupStart = 0;
+        bool needFull = true;
+        for (int task = taskBegin; task < taskEnd; ++task) {
+            ReuseDesc d;
+            ComputeReuseDesc(task, d, groupStart, needFull);
+            LoadFmap(task, d.b, 0);
+            Conv1Band(task, d.b, 0, 0, d.mStartBase, d.mTotal, d.storeStride, d.dstShift);
+            Conv2Band(task, d.b, 0, d.mOffset, d.l1H, d.usePads);
+        }
+    }
+
+    // mid halo 复用入口：interior 段走 2-back 流水，边界段串行 drain。
+    __aicore__ inline void RunReuse()
+    {
+        const int advance = (int)tiling.stride2 * (int)tiling.hb;
+        // 流水前提：双槽、stride2==1（wSub==wo2）、advance 落在 (0, midRows)。
+        // hb==1 时恒满足且 resync 不重叠；hb>1 不整除时由 RunReuseInterior 的 resync drain 兜底。
+        if (tiling.midBufferCount != 2 || tiling.stride2 != 1 || advance <= 0 ||
+            advance >= (int)tiling.midRows) {
+            RunReuseSerial();
+            return;
+        }
+        int lo = taskBegin;
+        while (lo < taskEnd && !IsInteriorBand(lo)) {
+            ++lo;
+        }
+        int hi = taskEnd;
+        while (hi > lo && !IsInteriorBand(hi - 1)) {
+            --hi;
+        }
+        int groupStart = 0;
+        bool needFull = true;
+        // 前缀边界：串行，退出时 FREE_A 已 re-arm、FREE_B 仍为 seed。
+        for (int t = taskBegin; t < lo; ++t) {
+            RunReuseBoundaryStep(t, groupStart, needFull);
+        }
+        if (lo < hi) {
+            RunReuseInterior(lo, hi, groupStart, needFull);
+            // 流水结束时每槽恰遗留 1 个许可（2 seed + L conv2 set = L conv1 wait + 2）。
+            WaitFlag<HardEvent::MTE1_FIX>(OVL_MID_FREE_A);
+            WaitFlag<HardEvent::MTE1_FIX>(OVL_MID_FREE_B);
+            SetFlag<HardEvent::MTE1_FIX>(OVL_MID_FREE_A);
+        }
+        // 后缀边界：串行。
+        for (int t = hi; t < taskEnd; ++t) {
+            RunReuseBoundaryStep(t, groupStart, needFull);
+        }
     }
 
 private:
@@ -209,8 +394,16 @@ private:
                                                       tiling.fmElems);
         }
         // mid 双槽视图：tiling.midElems 已是单槽元素数，槽 1 基址 = midAddr + 单槽字节数。
-        midL1[0] = TensorAt<TPosition::A1, MidT>(tiling.midAddr, tiling.midElems);
-        midL1[1] = TensorAt<TPosition::A1, MidT>(tiling.midAddr + midStride, tiling.midElems);
+        if constexpr (REUSE) {
+            // 复用模式把两槽合成一块 CAP=2*midRows 的环形缓冲，覆盖 2*midElems；
+            // 奇偶 A/B 仅用于流水事件配对，两个 slot 视图都指向同一环形缓冲（别名）。
+            LocalTensor<MidT> ring = TensorAt<TPosition::A1, MidT>(tiling.midAddr, tiling.midElems * 2);
+            midL1[0] = ring;
+            midL1[1] = ring;
+        } else {
+            midL1[0] = TensorAt<TPosition::A1, MidT>(tiling.midAddr, tiling.midElems);
+            midL1[1] = TensorAt<TPosition::A1, MidT>(tiling.midAddr + midStride, tiling.midElems);
+        }
         weight1L1 = TensorAt<TPosition::A1, WtT>(tiling.w1Addr, tiling.w1Elems);
         weight2L1 = TensorAt<TPosition::A1, WtT>(tiling.w2Addr, tiling.w2Elems);
         // bias/quant L1 视图
@@ -409,7 +602,10 @@ private:
 
     // ==== conv1：一个 band 全部 M 块（MMAD + fixpipe → mid[slot]） ====
     // fmSlot 为 fm 读槽，slot 为 mid 写槽。
-    __aicore__ inline void Conv1Band(int taskIdx, BandCtx& b, int slot, int fmSlot)
+    // mStartBase/mTotalOverride/storeStridePos/dstShiftPos 为 halo 复用服务的可选覆盖：
+    // 默认值保持原 band 全量语义；增量 band 传入子区间与环形目的偏移。
+    __aicore__ inline void Conv1Band(int taskIdx, BandCtx& b, int slot, int fmSlot, int mStartBase = 0,
+                                     int mTotalOverride = 0, int storeStridePos = 0, int dstShiftPos = 0)
     {
         WaitFlag<HardEvent::MTE1_FIX>(slot ? OVL_MID_FREE_B : OVL_MID_FREE_A);
         // W_LANDED 已在 Bootstrap 中 Set+Wait 消费（MTE2 GM2L1 → MTE1 L1_TO_BT 屏障）。
@@ -418,11 +614,16 @@ private:
                           b.padB1, tiling.stride1, tiling.stride1, 1, 1);
 
         const int totalK1 = tiling.l0bChunks1 * tiling.tilesPerChunk1;
+        const int mTotal = (mTotalOverride != 0) ? mTotalOverride : b.conv1MPerBand;
+        const int tileN = (mTotal + (int)tiling.mMax1 - 1) / (int)tiling.mMax1;
+        const int tileBase = (tileN > 0) ? mTotal / tileN : 0;
+        const int tileExtra = (tileN > 0) ? mTotal % tileN : 0;
+        const int stridePos = (storeStridePos != 0) ? storeStridePos : b.conv1MPerBand;
 
-        for (int tileIdx = 0; tileIdx < b.conv1TileN; ++tileIdx) {
-            const int posStart = b.conv1TileBase * tileIdx + MinI(tileIdx, b.conv1TileExtra);
-            const int posCount = b.conv1TileBase + (tileIdx < b.conv1TileExtra ? 1 : 0);
-            LOAD3D_PREPARE<FmT>(load3dCtx1, posStart, tiling.tileK1, posCount);
+        for (int tileIdx = 0; tileIdx < tileN; ++tileIdx) {
+            const int posStart = tileBase * tileIdx + MinI(tileIdx, tileExtra);
+            const int posCount = tileBase + (tileIdx < tileExtra ? 1 : 0);
+            LOAD3D_PREPARE<FmT>(load3dCtx1, mStartBase + posStart, tiling.tileK1, posCount);
             LocalTensor<AccT> accum = accumulatorL0C;
 
             // 块 0 预装（段 0 首块）。
@@ -522,27 +723,33 @@ private:
 
             // 按 dtype-path 分支
             if constexpr (C::NEEDS_Q1_TABLE) {
-                L0C2L1_VREQ8(midL1[slot][posStart * tiling.midC0], accum, quant1L1, posCount, tiling.cout1,
-                             b.conv1MPerBand, posCount, tiling.relu1 != 0, UNIT_FLAG_ENABLE_WITH_FLIP, b.conv1MPerBand);
+                L0C2L1_VREQ8(midL1[slot][(dstShiftPos + posStart) * tiling.midC0], accum, quant1L1, posCount,
+                             tiling.cout1, stridePos, posCount, tiling.relu1 != 0, UNIT_FLAG_ENABLE_WITH_FLIP,
+                             stridePos);
             } else {
-                L0C2L1_DEQF16(midL1[slot][posStart * tiling.midC0], accum, posCount, tiling.cout1, b.conv1MPerBand,
-                              posCount, (uint8_t)fixShiftOut1, tiling.relu1 != 0, UNIT_FLAG_ENABLE_WITH_FLIP,
-                              b.conv1MPerBand);
+                L0C2L1_DEQF16(midL1[slot][(dstShiftPos + posStart) * tiling.midC0], accum, posCount, tiling.cout1,
+                              stridePos, posCount, (uint8_t)fixShiftOut1, tiling.relu1 != 0,
+                              UNIT_FLAG_ENABLE_WITH_FLIP, stridePos);
             }
         }
 
         SetFlag<HardEvent::MTE1_MTE2>(fmSlot ? OVL_INPUT_FREE_B : OVL_INPUT_FREE_A);
         SetFlag<HardEvent::FIX_MTE1>(slot ? OVL_MID_RDY_B : OVL_MID_RDY_A);
         if constexpr (W1_RING) {
-            w1SegBase += b.conv1TileN * tiling.l0bChunks1;
+            w1SegBase += tileN * tiling.l0bChunks1;
         }
     }
 
     // ==== conv2：一个 band 全部 M 块（读 mid[slot]，MMAD + fixpipe → GM） ====
-    __aicore__ inline void Conv2Band(int taskIdx, BandCtx& b, int slot)
+    // mOffsetPos/l1HOverride/usePads 为 halo 复用服务的可选覆盖：默认值保持原 band 语义。
+    __aicore__ inline void Conv2Band(int taskIdx, BandCtx& b, int slot, int mOffsetPos = 0, int l1HOverride = 0,
+                                     bool usePads = true)
     {
-        LOAD3D_BEGIN<MidT>(load3dCtx2, b.midReal, b.wSub, tiling.cout1, tiling.kh2, tiling.kw2, b.padL2, b.padR2,
-                           b.padT2, b.padB2, tiling.stride2, tiling.stride2, 1, 1);
+        const int l1H = (l1HOverride != 0) ? l1HOverride : b.midReal;
+        const int padT = usePads ? b.padT2 : 0;
+        const int padB = usePads ? b.padB2 : 0;
+        LOAD3D_BEGIN<MidT>(load3dCtx2, l1H, b.wSub, tiling.cout1, tiling.kh2, tiling.kw2, b.padL2, b.padR2, padT, padB,
+                           tiling.stride2, tiling.stride2, 1, 1);
 
         const int outBase = (taskIdx / tiling.nchunk) * tiling.yPlane + b.outRow0 * tiling.wo2;
         const int totalK2 = tiling.l0bChunks2 * tiling.tilesPerChunk2;
@@ -550,7 +757,7 @@ private:
         for (int tileIdx = 0; tileIdx < b.conv2TileN; ++tileIdx) {
             const int posStart = b.conv2TileBase * tileIdx + MinI(tileIdx, b.conv2TileExtra);
             const int posCount = b.conv2TileBase + (tileIdx < b.conv2TileExtra ? 1 : 0);
-            LOAD3D_PREPARE<MidT>(load3dCtx2, posStart, tiling.tileK2, posCount);
+            LOAD3D_PREPARE<MidT>(load3dCtx2, mOffsetPos + posStart, tiling.tileK2, posCount);
             LocalTensor<AccT> accum = accumulatorL0C;
 
             // 块 0 预装（段 0 首块）。
