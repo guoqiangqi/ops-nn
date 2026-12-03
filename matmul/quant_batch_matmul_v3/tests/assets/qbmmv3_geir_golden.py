@@ -87,14 +87,7 @@ def compare_qbmm_output(actual, golden, *, compare_context=None):
 class Qbmmv3GraphTestSpec:
     compare = staticmethod(compare_qbmm_output)
     tolerance = _CLOSE_STANDARD
-
-    @staticmethod
-    def customize_nodes(nodes, **kwargs):
-        out_dtype = kwargs["output_dtypes"][0]
-        for node in nodes:
-            if node["op_class"] == "MatMulV2":
-                node["outputs"]["y"] = {"dtype": out_dtype}
-        return nodes
+    declare_output_dtype = True
 
     def golden(*args, **kwargs):
         x1, x2 = args[0], args[1]
