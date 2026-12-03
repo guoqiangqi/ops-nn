@@ -17,6 +17,7 @@
  *        平台信息对齐 Ascend950（Short_SoC_version=Ascend950, NpuArch=3510）。
  */
 
+#include <algorithm>
 #include <iostream>
 #include <vector>
 #include <cstring>
@@ -31,6 +32,7 @@
 #include "ut_op_util.h"
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
+#include "tiling/sort/sort_tiling_intf.h"
 #include "../../../../op_host/arch35/scatter_elements_v2_base_tiling.h"
 #include "../../../../op_host/arch35/scatter_elements_v2_asc_tiling.h"
 
@@ -61,12 +63,28 @@ struct ScatterElementsV2SmallShapeTiling {
 };
 static_assert(sizeof(ScatterElementsV2SmallShapeTiling) == 128);
 
+// Key 4001002 has its own byte ABI; do not decode it with the general tiling reader.
+struct alignas(8) BucketWire {
+    uint32_t count;
+    uint32_t varSize;
+    uint32_t chunk;
+    uint32_t ubBytes;
+    uint32_t pitch;
+    uint32_t sorted;
+    uint32_t recordOffset;
+    uint32_t auxOffset;
+    uint32_t tempOffset;
+};
+static_assert(sizeof(BucketWire) == 40);
+
 struct WithSortedTilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
     uint64_t tilingKey = 0;
     uint32_t blockDim = 0;
     size_t workspaceSize = 0;
     size_t rawTilingSize = 0;
+    uint32_t localMemorySize = 0;
+    BucketWire bucket{};
     ScatterElementsV2SmallShapeTiling smallShape{};
     uint64_t indicesTotalNum = 0;
     int64_t baseS = 0;
@@ -101,7 +119,8 @@ struct WithSortedTilingResult {
 static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indicesDtype, ge::DataType updatesDtype,
                                     gert::StorageShape& inputShape, gert::StorageShape& indicesShape,
                                     gert::StorageShape& updatesShape, int64_t axis, const std::string& reduction,
-                                    int32_t deterministic, WithSortedTilingResult& result, int32_t coreLimit = 0)
+                                    int32_t deterministic, WithSortedTilingResult& result, int32_t coreLimit = 0,
+                                    uint32_t platformUb = 245760, size_t tilingCapacity = 4096)
 {
     std::string op_type("ScatterElementsV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -112,7 +131,7 @@ static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indice
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
                           "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
-                          "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
                           "CORE_NUM": 64}
                           })";
@@ -120,8 +139,8 @@ static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indice
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
-    map<string, string> npuarchs = {{"NpuArch", "3510"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    aicore_spec["ub_size"] = std::to_string(platformUb);
 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
@@ -141,13 +160,12 @@ static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indice
                                                                                             intrinsics);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
                                                                                             soc_version_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
     if (coreLimit > 0) {
         compile_info.totalCoreNum = coreLimit;
     }
 
-    auto param = gert::TilingData::CreateCap(4096);
+    auto param = gert::TilingData::CreateCap(tilingCapacity);
     auto ws_holder = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(ws_holder.get());
     ASSERT_NE(param, nullptr);
@@ -180,7 +198,7 @@ static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indice
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
 
     result.status = tiling_func(tiling_context);
     if (result.status != ge::GRAPH_SUCCESS) {
@@ -189,15 +207,23 @@ static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indice
     result.tilingKey = tiling_context->GetTilingKey();
     result.blockDim = tiling_context->GetBlockDim();
     result.workspaceSize = *tiling_context->GetWorkspaceSizes(0);
+    result.localMemorySize = tiling_context->GetDynUBufSize();
 
     auto raw = tiling_context->GetRawTilingData();
     if (raw != nullptr && raw->GetData() != nullptr) {
         result.rawTilingSize = raw->GetDataSize();
+        ASSERT_LE(result.rawTilingSize, raw->GetCapacity());
+        if (result.tilingKey == 4001002U) {
+            ASSERT_EQ(result.rawTilingSize, sizeof(BucketWire));
+            std::memcpy(&result.bucket, raw->GetData(), sizeof(BucketWire));
+            return;
+        }
         if (result.tilingKey / 1000000 == 3) {
             ASSERT_EQ(result.rawTilingSize, sizeof(result.smallShape));
             std::memcpy(&result.smallShape, raw->GetData(), sizeof(result.smallShape));
             return;
         }
+        ASSERT_GE(result.rawTilingSize, 50 * sizeof(int64_t));
         const int64_t* p64 = reinterpret_cast<const int64_t*>(raw->GetData());
         const uint32_t* p32 = reinterpret_cast<const uint32_t*>(raw->GetData());
         // TilingData 布局见 ScatterElementsV2AscTilingData（build/.../op_kernel/scatter_elements_v2_tiling_data.h），
@@ -220,7 +246,6 @@ static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indice
         result.baseS = p64[31];
         result.physicalUpdates = p64[24];
         result.deterministic = p64[33];
-        ASSERT_GE(raw->GetDataSize(), 50 * sizeof(int64_t));
         result.scalarUpdates = p64[49];
         result.rank = static_cast<int16_t>(p64[34]);
         for (size_t d = 0; d < 2; ++d) {
@@ -231,11 +256,8 @@ static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indice
         result.indicesUsedCoreNum = p64[28];
         result.indicesNormBlockData = p64[29];
         result.indicesTailBlockData = p64[30];
-        ASSERT_GE(raw->GetDataSize(), 48 * sizeof(int64_t));
         result.indicesUpdatesSameShape = p64[47];
-        if (raw->GetDataSize() >= 49 * sizeof(int64_t)) {
-            result.adaptiveReduce = p64[48];
-        }
+        result.adaptiveReduce = p64[48];
         result.indicesTotalNum = static_cast<uint64_t>(p64[35]);
         result.keySize = static_cast<uint64_t>(p64[36]);
         result.permSize = static_cast<uint64_t>(p64[37]);
@@ -259,6 +281,151 @@ static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indice
         result.tmpUbSize = p32at40[3];
         result.isSingleCore = p32at40[4];
     }
+}
+
+TEST_F(ScatterElementsV2WithSortedTiling, test_bucket_workspace_does_not_grow_with_batch_count)
+{
+    gert::StorageShape data = {{8388625}, {8388625}};
+    for (int64_t n : {4194341, 25000003}) {
+        gert::StorageShape indices = {{n}, {n}};
+        WithSortedTilingResult r;
+        RunWithSortedTilingCase(ge::DT_BF16, ge::DT_INT64, ge::DT_BF16, data, indices, indices, 0, "none", 0, r, 56);
+        ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+        EXPECT_EQ(r.tilingKey, 4001002U);
+        EXPECT_EQ(r.workspaceSize, 48U * 1024U * 1024U);
+    }
+}
+
+TEST_F(ScatterElementsV2WithSortedTiling, bucket_wire_and_memory_bounds)
+{
+    // Straddle the one-workspace count threshold and the byte-key bucket limit.
+    struct Case {
+        uint32_t platformUb, count, varSize, sorted, chunk;
+    };
+    const Case cases[] = {
+        {245760, 8388608, 8388625, 0, 16384},      {245760, 8388609, 8388625, 1, 11264},
+        {245760, 25000003, 255 * 65536, 1, 11264}, {245760, 25000003, 255 * 65536 + 1, 0, 16384},
+        {200000, 4194341, 8388625, 0, 8192},       {200000, 25000003, 8388625, 1, 8192},
+        {168544, 4194341, 8388625, 0, 8192}, // exactly enough for the bucket and directory
+    };
+    const auto checkPlan = [](const Case& c) {
+        SCOPED_TRACE(testing::Message() << "UB=" << c.platformUb << " count=" << c.count << " var=" << c.varSize);
+        gert::StorageShape data({c.varSize}, {c.varSize});
+        gert::StorageShape indices({c.count}, {c.count});
+        gert::StorageShape updates({c.count + 7}, {c.count + 7});
+        WithSortedTilingResult r;
+        ASSERT_NO_FATAL_FAILURE(RunWithSortedTilingCase(DT_BF16, DT_INT64, DT_BF16, data, indices, updates, 0, "none",
+                                                        0, r, 56, c.platformUb));
+        ASSERT_EQ(r.status, GRAPH_SUCCESS);
+        ASSERT_EQ(r.tilingKey, 4001002U);
+        const auto& w = r.bucket;
+        EXPECT_EQ(w.count, c.count);
+        EXPECT_EQ(w.varSize, c.varSize);
+        EXPECT_EQ(w.sorted, c.sorted);
+        EXPECT_EQ(w.chunk, c.chunk);
+        EXPECT_EQ(w.ubBytes % 32, 0U);
+        EXPECT_EQ(r.localMemorySize, uint64_t(w.ubBytes) + 640);
+        EXPECT_LE(uint64_t(r.localMemorySize) + 32768, c.platformUb);
+
+        // One batch has pitch columns of packed records and a bucket-major directory.
+        const uint64_t buckets = (c.varSize + 65535U) / 65536U;
+        EXPECT_GT(w.pitch, 0U);
+        EXPECT_EQ(w.pitch % 8, 0U);
+        EXPECT_LE(4ULL * w.pitch * (buckets + w.chunk), 32ULL << 20);
+        EXPECT_EQ(r.workspaceSize, (16U + 32U) << 20);
+
+        // Concurrently live UB regions must fit, including ping-pong DMA and the consumer's count slot.
+        const uint64_t consumeBytes = 65536ULL * 2 + (uint64_t(w.pitch) + 1) * 4;
+        EXPECT_GE(w.ubBytes, consumeBytes);
+        const uint64_t recordBytes = 4ULL * w.chunk;
+        EXPECT_EQ(w.recordOffset % 32, 0U);
+        EXPECT_EQ(w.auxOffset % 32, 0U);
+        EXPECT_EQ(w.tempOffset % 32, 0U);
+        if (c.sorted) {
+            // Byte keys precede records. The input DMA slots are reused for sorted keys and values.
+            EXPECT_GE(w.recordOffset, w.chunk);
+            EXPECT_GE(w.auxOffset, 2U * 2048 * (8 + 2));
+            EXPECT_GE(w.tempOffset, uint64_t(w.auxOffset) + w.recordOffset + recordBytes);
+            // The SDK, not the bucket planner, defines scratch needed for a full byte-key radix sort.
+            uint32_t maxTmp = 0, minTmp = 0;
+            const AscendC::SortConfig config{AscendC::SortType::RADIX_SORT, false, true, true};
+            AscendC::GetSortMaxMinTmpSize(ge::Shape({c.chunk}), DT_UINT8, DT_UINT32, false, config, maxTmp, minTmp);
+            ASSERT_GT(minTmp, 0U);
+            EXPECT_GE(w.ubBytes, uint64_t(w.tempOffset) + minTmp);
+        } else {
+            EXPECT_GE(w.recordOffset, recordBytes); // grouped records
+            EXPECT_GE(w.recordOffset, 2U * 2048 * (8 + 2));
+            EXPECT_GE(w.tempOffset, uint64_t(w.auxOffset) + recordBytes); // ranks
+            const uint64_t produceBytes = uint64_t(w.tempOffset) + 2 * 512 * 4;
+            EXPECT_EQ(w.ubBytes, (std::max(produceBytes, consumeBytes) + 31) / 32 * 32);
+        }
+        EXPECT_GE(w.auxOffset, uint64_t(w.recordOffset) + recordBytes);
+        EXPECT_GE(w.ubBytes, uint64_t(w.tempOffset) + 2 * 512 * 4); // bucket boundaries
+    };
+    for (const auto& c : cases) {
+        checkPlan(c);
+    }
+}
+
+TEST_F(ScatterElementsV2WithSortedTiling, bucket_wire_capacity)
+{
+    gert::StorageShape data({8388625}, {8388625});
+    gert::StorageShape indices({25000003}, {25000003});
+    WithSortedTilingResult r;
+    RunWithSortedTilingCase(DT_BF16, DT_INT64, DT_BF16, data, indices, indices, 0, "none", 0, r, 56, 245760,
+                            sizeof(BucketWire) - 1);
+    EXPECT_NE(r.status, GRAPH_SUCCESS);
+    RunWithSortedTilingCase(DT_BF16, DT_INT64, DT_BF16, data, indices, indices, 0, "none", 0, r, 56, 245760,
+                            sizeof(BucketWire));
+    ASSERT_EQ(r.status, GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingKey, 4001002U);
+    EXPECT_EQ(r.rawTilingSize, sizeof(BucketWire));
+    auto registered = optiling::CTilingDataClassFactory::GetInstance().CreateTilingDataInstance(
+        "ScatterElementsV2_4001002");
+    ASSERT_NE(registered, nullptr);
+    EXPECT_EQ(registered->GetDataSize(), sizeof(BucketWire));
+}
+
+TEST_F(ScatterElementsV2WithSortedTiling, bucket_fallback_uses_ordinary_key_and_workspace)
+{
+    const struct {
+        uint32_t platformUb, count, varSize;
+        ge::DataType dtype, indexType;
+        uint64_t expectedKey;
+    } cases[] = {
+        {150000, 25000003, 8388625, DT_BF16, DT_INT64, 1001002},
+        {150000, 4194341, 8388625, DT_BF16, DT_INT64, 1001002},
+        {168543, 4194341, 8388625, DT_BF16, DT_INT64, 1001002},
+        {245760, 25000003, 512 * 65536 + 1, DT_BF16, DT_INT64, 1001002},
+        {245760, 25000003, 8388625, DT_FLOAT16, DT_INT64, 1001002},
+        {245760, 25000003, 8388625, DT_BF16, DT_INT32, 1000002},
+    };
+    for (const auto& c : cases) {
+        SCOPED_TRACE(testing::Message() << "UB=" << c.platformUb << " var=" << c.varSize << " dtype=" << c.dtype
+                                        << " indexType=" << c.indexType);
+        gert::StorageShape data({c.varSize}, {c.varSize});
+        gert::StorageShape indices({c.count}, {c.count});
+        WithSortedTilingResult r;
+        RunWithSortedTilingCase(c.dtype, c.indexType, c.dtype, data, indices, indices, 0, "none", 0, r, 56,
+                                c.platformUb);
+        ASSERT_EQ(r.status, GRAPH_SUCCESS);
+        EXPECT_EQ(r.tilingKey, c.expectedKey);
+        EXPECT_EQ(r.workspaceSize, 16U << 20);
+    }
+}
+
+TEST_F(ScatterElementsV2WithSortedTiling, bucket_does_not_bypass_input_validation)
+{
+    gert::StorageShape data({8388625}, {8388625});
+    gert::StorageShape indices({25000003}, {25000003});
+    gert::StorageShape tooShort({25000002}, {25000002});
+    WithSortedTilingResult r;
+    RunWithSortedTilingCase(DT_BF16, DT_INT64, DT_BF16, data, indices, tooShort, 0, "none", 0, r);
+    EXPECT_EQ(r.status, GRAPH_FAILED);
+    RunWithSortedTilingCase(DT_BF16, DT_INT64, DT_FLOAT16, data, indices, indices, 0, "none", 0, r);
+    EXPECT_EQ(r.status, GRAPH_FAILED);
+    RunWithSortedTilingCase(DT_BF16, DT_INT16, DT_BF16, data, indices, indices, 0, "none", 0, r);
+    EXPECT_EQ(r.status, GRAPH_FAILED);
 }
 
 TEST_F(ScatterElementsV2WithSortedTiling, test_indices_updates_same_shape)
