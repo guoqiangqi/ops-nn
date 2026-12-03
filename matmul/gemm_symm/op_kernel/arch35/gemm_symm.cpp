@@ -20,6 +20,7 @@
 
 #include "gemm_symm_tiling_key.h"
 
+#include "gemm_symm_blaze.h"
 #include "gemm_symm_epilogue.hpp"
 #include "gemm_symm_block_mmad.hpp"
 #include "gemm_symm_scheduler.hpp"
@@ -83,10 +84,9 @@ __aicore__ inline void GemmSymmLaunch(GM_ADDR a, GM_ADDR b, GM_ADDR c, GM_ADDR y
     kernel(params);
 }
 
-template <bool TransA, bool TransB, bool HighPrec>
+template <uint32_t KernelType, bool TransA, bool TransB, bool HighPrec>
 __global__ __aicore__ void gemm_symm(GM_ADDR a, GM_ADDR b, GM_ADDR c, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    (void)workspace;
     REGISTER_TILING_DEFAULT(GemmSymmTilingData);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     AscendC::InitSocState();
@@ -94,5 +94,11 @@ __global__ __aicore__ void gemm_symm(GM_ADDR a, GM_ADDR b, GM_ADDR c, GM_ADDR y,
     if (td.m == 0 || td.batch == 0 || td.usedCoreNum == 0) {
         return;
     }
+    if constexpr (KernelType == GEMM_SYMM_KERNEL_INPLACE) {
+        // symm_type = "inplace": input-symmetric Blaze assembly.
+        GemmSymmBlazeAdvanced::GemmSymmBlazeKernel<DTYPE_A, DTYPE_A, DTYPE_A>(a, b, c, y, workspace, td);
+        return;
+    }
+    (void)workspace;
     GemmSymmLaunch<TransA, TransB, HighPrec>(a, b, c, y, td);
 }

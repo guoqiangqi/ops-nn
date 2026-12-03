@@ -33,7 +33,26 @@ void ExpectWorkspaceStatus(const TensorDesc& aDesc, const TensorDesc& bDesc, con
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     const auto status = aclnnGemmSymmGetWorkspaceSize(a.get(), b.get(), c.get(), y.get(), nullptr, nullptr, false,
-                                                      false, "full", 0, &workspaceSize, &executor);
+                                                      false, "full", "full", "left", 0, &workspaceSize, &executor);
+    const std::unique_ptr<aclOpExecutor, decltype(&aclDestroyAclOpExecutor)> executorGuard(executor,
+                                                                                           aclDestroyAclOpExecutor);
+
+    EXPECT_EQ(status, expectedStatus);
+    EXPECT_EQ(executor != nullptr, expectedStatus == ACLNN_SUCCESS);
+}
+
+void ExpectInplaceStatus(const TensorDesc& aDesc, const TensorDesc& bDesc, const TensorDesc& outputDesc,
+                         const char* side, const char* fillMode, aclnnStatus expectedStatus)
+{
+    op::SocVersionManager socVersionManager(op::SocVersion::ASCEND950);
+    const auto a = aDesc.ToAclType();
+    const auto b = bDesc.ToAclType();
+    const auto c = outputDesc.ToAclType();
+    const auto y = outputDesc.ToAclType();
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    const auto status = aclnnGemmSymmGetWorkspaceSize(a.get(), b.get(), c.get(), y.get(), nullptr, nullptr, false,
+                                                      false, "inplace", fillMode, side, 0, &workspaceSize, &executor);
     const std::unique_ptr<aclOpExecutor, decltype(&aclDestroyAclOpExecutor)> executorGuard(executor,
                                                                                            aclDestroyAclOpExecutor);
 
@@ -42,6 +61,27 @@ void ExpectWorkspaceStatus(const TensorDesc& aDesc, const TensorDesc& bDesc, con
 }
 
 } // namespace
+
+TEST(GemmSymmApiTest, AcceptInplaceLeftUp)
+{
+    ExpectInplaceStatus(TensorDesc({32, 32}, ACL_FLOAT16, ACL_FORMAT_ND),
+                        TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_ND),
+                        TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_ND), "left", "up", ACLNN_SUCCESS);
+}
+
+TEST(GemmSymmApiTest, RejectInplaceRightSide)
+{
+    ExpectInplaceStatus(TensorDesc({32, 32}, ACL_FLOAT16, ACL_FORMAT_ND),
+                        TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_ND),
+                        TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_ND), "right", "up", ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST(GemmSymmApiTest, RejectInplaceInvalidFillMode)
+{
+    ExpectInplaceStatus(TensorDesc({32, 32}, ACL_FLOAT16, ACL_FORMAT_ND),
+                        TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_ND),
+                        TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_ND), "left", "full", ACLNN_ERR_PARAM_INVALID);
+}
 
 TEST(GemmSymmApiTest, AcceptKAtInt32Max)
 {

@@ -23,14 +23,24 @@
 
 ## Function
 
-- Description: Computes α multiplied by the product of A and B, then adds the product of β and C, and writes the result to an independent output Y. The caller guarantees that A @ B and C are symmetric. The kernel writes the full square matrix: a diagonal tile is stored once, and an off-diagonal tile stores both (m, n) and (n, m) from the same product.
-- Formula (transposeA and transposeB are both false; a is (…, m, k) and b is (…, k, m), rank 2 or rank 3 with one batch axis):
+- Description: symmType selects one of two symmetric-matrix multiply modes on the same aclnn interface.
+  - symmType = "full" (default, output-symmetric): computes α multiplied by the product of A and B, then adds the product of β and C, and writes the result to an independent output Y. The caller guarantees that A @ B and C are symmetric. The kernel writes the full square matrix: a diagonal tile is stored once, and an off-diagonal tile stores both (m, n) and (n, m) from the same product.
+  - symmType = "inplace" (input-symmetric, cublas symm side="left"): computes C_out = α × (A_sym @ B) + β × C. a is symmetric and only the fillMode triangle (including the diagonal) is valid; the mirrored triangle may hold arbitrary data. b, c, and y are dense (…, m, n). Passing the same tensor for c and y updates C in place.
+- Formula:
+  - symmType = "full" (transposeA and transposeB are both false; a is (…, m, k) and b is (…, k, m), rank 2 or rank 3 with one batch axis):
 
-  <div>
-  Y = α × (A @ B) + β × C
-  </div>
+    <div>
+    Y = α × (A @ B) + β × C
+    </div>
 
-  When transposeA is true, a is stored as (…, k, m). When transposeB is true, b is stored as (…, m, k). The transpose flags change only the input layout. The output is always (…, m, m).
+    When transposeA is true, a is stored as (…, k, m). When transposeB is true, b is stored as (…, m, k). The transpose flags change only the input layout. The output is always (…, m, m).
+  - symmType = "inplace" (a is the symmetric (…, m, m) matrix; b, c, and y are (…, m, n), rank 2 to 6 with leading batch axes):
+
+    <div>
+    C_out = α × (A<sub>sym</sub> @ B) + β × C
+    </div>
+
+    side supports only "left" (A<sub>sym</sub> on the left); "right" is reserved and returns a parameter error. fillMode is "up"/"low" and selects the valid upper/lower triangle of a (including the diagonal).
 
 ## Function Prototype
 
@@ -46,7 +56,9 @@ aclnnStatus aclnnGemmSymmGetWorkspaceSize(
   const aclScalar *betaOptional,
   bool            transposeA,
   bool            transposeB,
+  const char      *symmType,
   const char      *fillMode,
+  const char      *side,
   int8_t          cubeMathType,
   uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
@@ -170,10 +182,30 @@ aclnnStatus aclnnGemmSymm(
       <td>-</td>
     </tr>
     <tr>
+      <td>symmType</td>
+      <td>Input</td>
+      <td>Symmetry mode selector.</td>
+      <td>Supports "full" (default, output-symmetric) and "inplace" (input-symmetric, update C in place). Any other string returns a parameter error.</td>
+      <td>STRING</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>fillMode</td>
       <td>Input</td>
-      <td>Output region mode.</td>
-      <td>Pass nullptr or "full". Only the full symmetric matrix is written. Any other string returns a parameter error.</td>
+      <td>Triangle mode.</td>
+      <td>For symmType = "full", only nullptr or "full" is accepted. For symmType = "inplace", "up"/"low" (default "up") selects the valid triangle of a.</td>
+      <td>STRING</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>side</td>
+      <td>Input</td>
+      <td>Position of the symmetric matrix.</td>
+      <td>Takes effect only for symmType = "inplace"; supports "left" (default). "right" is reserved and returns a parameter error.</td>
       <td>STRING</td>
       <td>-</td>
       <td>-</td>
@@ -314,12 +346,10 @@ aclnnStatus aclnnGemmSymm(
   - <term>Ascend 950PR&950DT products</term>: aclnnGemmSymm is deterministic by default. Each output element is written from a single cube product. A diagonal tile is stored once, and both stores of an off-diagonal tile use the same product.
   <!-- end id11 -->
 
-- FLOAT16 and BFLOAT16 are supported. The format is ND and the rank is 2 or 3. a, b, c, and y must use the same data type in one call. For rank 3, the leading dimension is the batch, and the batch of a, b, c, and y must match.
-- The range of m is `[1, INT32_MAX]`. The range of k and batch is `[0, INT32_MAX]`. `INT32_MAX` is the maximum signed 32-bit integer value.
-- When k is 0 or α is 0, the matmul is skipped and the output is β × C. If β is also 0, the output is all zeros.
-- c is required when β is not 0. The caller must guarantee that A @ B is symmetric. When β is not 0, symmetry of the output also depends on C being symmetric.
-- y is an independent output. c is not updated in place.
-- fillMode accepts only a null pointer or "full".
+- FLOAT16 and BFLOAT16 are supported with the ND format. a, b, c, and y must use the same data type in one call, and their batch axes must match.
+- symmType = "full": the rank is 2 or 3. The range of m is `[1, INT32_MAX]`; the range of k and batch is `[0, INT32_MAX]` (`INT32_MAX` is the maximum signed 32-bit integer value). When k is 0 or α is 0, the matmul is skipped and the output is β × C. If β is also 0, the output is all zeros. y is an independent output and c is not updated in place. The caller must guarantee that A @ B is symmetric; when β is not 0, symmetry of the output also depends on C being symmetric. fillMode accepts only a null pointer or "full".
+- symmType = "inplace": the rank is 2 to 6 with leading batch axes; a is (…, m, m) and b, c, y are (…, m, n). side supports only "left" and fillMode only "up"/"low"; transposeA and transposeB must be false. m, n, or batch equal to 0 is an empty-tensor no-op. When α is 0, the output is β × C. When β is 0, C is not read (NaN/Inf in C does not propagate). Pass the same tensor for c and y to update C in place.
+- c is required when β is not 0.
 
 ## Sample
 
@@ -424,7 +454,8 @@ int main() {
 
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor = nullptr;
-  ret = aclnnGemmSymmGetWorkspaceSize(a, b, nullptr, y, alpha, beta, false, false, "full", 0, &workspaceSize, &executor);
+  ret = aclnnGemmSymmGetWorkspaceSize(a, b, nullptr, y, alpha, beta, false, false, "full", "full", "left", 0,
+                                      &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGemmSymmGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
