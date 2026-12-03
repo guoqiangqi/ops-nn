@@ -11,7 +11,7 @@
 |  <term>Atlas推理系列产品</term>     |     √    |
 |  <term>Atlas训练系列产品</term>    |     √    |
 
-> 说明：算子已适配 Ascend 960DT/Ascend 960PR（`ascend960dt`/`ascend960pr`，DAV_9201/DAV_9202），与 Ascend 950/Ascend 350 共用同一套 arch35 实现。
+> 说明：算子已适配 Ascend 960DT（`ascend960dt`，DAV_9201），与 Ascend 950/Ascend 350 共用同一套 arch35 实现。
 
 ## 功能说明
 
