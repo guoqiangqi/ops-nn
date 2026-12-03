@@ -62,7 +62,12 @@ public:
         // pipe alloc memory to queue, the unit is Bytes
         Ppipe->InitBuffer(inQueueX, BUFFER_NUM, ubFactor * sizeof(TX));
         Ppipe->InitBuffer(inQueueGamma, BUFFER_NUM, ubFactor * sizeof(TX));
-        Ppipe->InitBuffer(scales1Buf, ubFactor * sizeof(float));
+        // BF16 scales 的 CopyIn 需要 fp32 目标区 + bf16 暂存区（4B + 2B，issue #10333）
+        if constexpr (is_same<TScale, float>::value) {
+            Ppipe->InitBuffer(scales1Buf, ubFactor * sizeof(float));
+        } else {
+            Ppipe->InitBuffer(scales1Buf, ubFactor * (sizeof(float) + sizeof(bfloat16_t)));
+        }
         Ppipe->InitBuffer(outQueueY1, BUFFER_NUM, ubFactor * sizeof(TX));
 
         if constexpr (is_same<TX, half>::value || is_same<TX, bfloat16_t>::value) {
@@ -82,16 +87,29 @@ public:
         }
         if (hasZeroPoints1) {
             zeroPoints1Gm.SetGlobalBuffer((__gm__ TOffset*)zero_points1, numCol);
-            Ppipe->InitBuffer(zeroPoints1Buf, ubFactor * sizeof(int32_t));
+            // BF16 zeroPoints 的 CopyIn 需要 fp32 目标区 + bf16 暂存区（issue #10333）
+            if constexpr (is_same<TOffset, int32_t>::value) {
+                Ppipe->InitBuffer(zeroPoints1Buf, ubFactor * sizeof(int32_t));
+            } else {
+                Ppipe->InitBuffer(zeroPoints1Buf, ubFactor * (sizeof(int32_t) + sizeof(bfloat16_t)));
+            }
         }
         if (hasScales2) {
             Ppipe->InitBuffer(tmpBuf, ubFactor * sizeof(float));
             scales2Gm.SetGlobalBuffer((__gm__ TScale*)scales2, numCol);
             Ppipe->InitBuffer(outQueueY2, BUFFER_NUM, ubFactor * sizeof(TX));
-            Ppipe->InitBuffer(scales2Buf, ubFactor * sizeof(float));
+            if constexpr (is_same<TScale, float>::value) {
+                Ppipe->InitBuffer(scales2Buf, ubFactor * sizeof(float));
+            } else {
+                Ppipe->InitBuffer(scales2Buf, ubFactor * (sizeof(float) + sizeof(bfloat16_t)));
+            }
             if (hasZeroPoints2) {
                 zeroPoints2Gm.SetGlobalBuffer((__gm__ TOffset*)zero_points2, numCol);
-                Ppipe->InitBuffer(zeroPoints2Buf, ubFactor * sizeof(int32_t));
+                if constexpr (is_same<TOffset, int32_t>::value) {
+                    Ppipe->InitBuffer(zeroPoints2Buf, ubFactor * sizeof(int32_t));
+                } else {
+                    Ppipe->InitBuffer(zeroPoints2Buf, ubFactor * (sizeof(int32_t) + sizeof(bfloat16_t)));
+                }
             }
         }
         if (RN) {

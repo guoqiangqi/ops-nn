@@ -244,7 +244,12 @@ __aicore__ inline void RenormSmCrPacked<
         pipe->InitBuffer(onesBuf, smallVectorBytes);
         pipe->InitBuffer(reduceBuf, 32);
         pipe->InitBuffer(scaleBuf, smallVectorBytes);
-        pipe->InitBuffer(tmpBuf, smallVectorBytes);
+        int64_t tmpVectorBytes = smallVectorBytes;
+        if constexpr (LARGE_GM_OFFSET) {
+            // The C51 merge loads a complete 64-byte-aligned workspace slot.
+            tmpVectorBytes = wsStride_ * sizeof(float);
+        }
+        pipe->InitBuffer(tmpBuf, tmpVectorBytes);
         pipe->InitBuffer(partialBuf, wsStride_ * sizeof(float) < 32 ? 32 : wsStride_ * sizeof(float));
         return;
     }
@@ -1262,7 +1267,7 @@ RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK_GROUP, EARLY_POW_OVERF
                     TEventID partialToScalar = GetTPipePtr()->FetchEventID(HardEvent::V_S);
                     SetFlag<HardEvent::V_S>(partialToScalar);
                     WaitFlag<HardEvent::V_S>(partialToScalar);
-                    bool allSlicesOverflow = p_ >= 90.0f;
+                    bool allSlicesOverflow = p_ == 96.0f;
                     constexpr float POW_OVERFLOW_THRESHOLD = 2.5198421f;
                     for (int64_t slice = 0; slice < sliceCount_ && allSlicesOverflow; ++slice) {
                         if (partialLocal.GetValue(slice) <= POW_OVERFLOW_THRESHOLD) {
@@ -1349,7 +1354,8 @@ RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK_GROUP, EARLY_POW_OVERF
             // expected scale is zero when every reduced slice crosses the
             // FP32 pow overflow threshold.
             bool directPowAllOverflow = false;
-            if (p_ >= 90.0f) {
+            // This fixed threshold only proves overflow for the p=96 route.
+            if (p_ == 96.0f) {
                 directPowAllOverflow = true;
                 for (int64_t slice = 0; slice < sliceCount_; ++slice) {
                     constexpr float POW_OVERFLOW_THRESHOLD = 2.5198421f;
@@ -1704,7 +1710,7 @@ RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK_GROUP, EARLY_POW_OVERF
                 Duplicate(zerosLocal, 0.0f, static_cast<int32_t>(denseElements));
                 Duplicate(onesLocal, 1.0f, static_cast<int32_t>(denseElements));
                 PipeBarrier<PIPE_V>();
-                Compare(maskLocal, workLocal, zerosLocal, CMPMODE::GT, static_cast<int32_t>(denseElements));
+                Compare(maskLocal, workLocal, zerosLocal, CMPMODE::NE, static_cast<int32_t>(denseElements));
                 PipeBarrier<PIPE_V>();
                 Select(workLocal, maskLocal, onesLocal, zerosLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
                        static_cast<int32_t>(denseElements));
@@ -1987,7 +1993,7 @@ RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK_GROUP, EARLY_POW_OVERF
                 Duplicate(zerosLocal, 0.0f, static_cast<int32_t>(totalElements));
                 Duplicate(onesLocal, 1.0f, static_cast<int32_t>(totalElements));
                 PipeBarrier<PIPE_V>();
-                Compare(maskLocal, workLocal, zerosLocal, CMPMODE::GT, static_cast<int32_t>(totalElements));
+                Compare(maskLocal, workLocal, zerosLocal, CMPMODE::NE, static_cast<int32_t>(totalElements));
                 PipeBarrier<PIPE_V>();
                 Select(workLocal, maskLocal, onesLocal, zerosLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE,
                        static_cast<int32_t>(totalElements));
@@ -2193,8 +2199,6 @@ RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK_GROUP, EARLY_POW_OVERF
             Sqrt(normLocal, normLocal, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
         } else if (p_ != 1.0f) {
-            Maxs(normLocal, normLocal, eps_, static_cast<int32_t>(alignedLen));
-            PipeBarrier<PIPE_V>();
             Log(normLocal, normLocal, static_cast<int32_t>(alignedLen));
             PipeBarrier<PIPE_V>();
             Muls(normLocal, normLocal, 1.0f / p_, static_cast<int32_t>(alignedLen));
@@ -2213,7 +2217,7 @@ RenormSmCrPacked<D_T_X, FORCE_PACKED_BLOCK, ALIGNED_BLOCK_GROUP, EARLY_POW_OVERF
     Duplicate(tmpLocal, maxNorm_, static_cast<int32_t>(alignedLen));
     PipeBarrier<PIPE_V>();
 
-    Maxs(scaleLocal, normLocal, eps_, static_cast<int32_t>(alignedLen));
+    NsRenorm::PrepareScaleDenominator(scaleLocal, normLocal, eps_, static_cast<int32_t>(alignedLen));
     PipeBarrier<PIPE_V>();
     Reciprocal(scaleLocal, scaleLocal, static_cast<int32_t>(alignedLen));
     PipeBarrier<PIPE_V>();
