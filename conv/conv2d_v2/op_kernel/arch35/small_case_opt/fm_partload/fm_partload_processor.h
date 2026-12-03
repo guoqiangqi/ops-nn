@@ -14,6 +14,10 @@
  * unified group/batch/chunk loop with weightWithFirstChunk=false (composition,
  * no duplicated loop code).
  *
+ * IsL0BFullLoad (tiling-key SmallWeight == CONV_WEIGHT_SMALLER_THAN_BL0) is a
+ * cross-cutting switch: the one-shot BL1 weight is additionally copied into L0B
+ * once per group and the shared K loop reads the resident slice at a K-row offset.
+ *
  * Mode-agnostic: the M-mode / HW-mode spatial iteration is delegated to the
  * Scheme module, so this processor composes with either scheme.
  */
@@ -24,7 +28,7 @@
 
 namespace small_conv {
 
-template <typename BlockCtx, typename TilingData, typename Scheme, bool OneBatch = false>
+template <typename BlockCtx, typename TilingData, typename Scheme, bool OneBatch = false, bool IsL0BFullLoad = false>
 struct FmPartloadProcessor {
     using FmapT = typename BlockCtx::FmapT;
     using WeightT = typename BlockCtx::WeightT;
@@ -35,7 +39,7 @@ struct FmPartloadProcessor {
     using State = CinState<BlockCtx, TilingData>;
 
     Scheme scheme_;
-    CinSplitProcessor<BlockCtx, TilingData, Scheme, OneBatch> base_;
+    CinSplitProcessor<BlockCtx, TilingData, Scheme, OneBatch, IsL0BFullLoad> base_;
     SetupGmTool<BlockCtx, TilingData> setupGm_;
     SetupFmapGmBatchTool<BlockCtx, TilingData> setupFmapGmBatch_;
     LoadWeightL1Tool<BlockCtx, TilingData> loadWeight_;
@@ -138,6 +142,11 @@ private:
 
             SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
             WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+            // L0B full load: the one-shot BL1 weight is copied into L0B once per
+            // group; the shared cin-split K loop then reads it at a K-row offset.
+            if constexpr (IsL0BFullLoad) {
+                base_.LoadL0BFull_(blockCtx, bl1Full);
+            }
             // Gate every later Fixpipe on the bias/scale/relu L1 copy. Legacy
             // behaviour armed this whenever the (single) bias load ran, regardless
             // of hasBias — vector quant/relu must be covered too.

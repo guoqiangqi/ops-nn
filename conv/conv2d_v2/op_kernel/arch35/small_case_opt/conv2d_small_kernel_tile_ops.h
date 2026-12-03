@@ -504,6 +504,41 @@ struct LoadBL0BlockTool {
     }
 };
 
+// ------------------------------------------------- L0B full load (SmallWeight == 2)
+// SmallWeight == CONV_WEIGHT_SMALLER_THAN_BL0 (host GetSmallWeightVal: kBL1 == kAL1 ==
+// full K, nL0 == singleCoreN, weight slice fits L0B). The whole per-core weight slice
+// [k1Total][n1PerCore][GN0][GK0] of BL1 is copied into L0B ONCE per group — legacy
+// isL0BFullLoadable FullLoadBL0 parity: M/K start 0, KStep = full k1, SrcStride =
+// DstStride = n1PerCore — and every later kL0 chunk Mmad reads the resident copy at a
+// K-row offset (L0BFullChunkOffset) instead of reloading BL0 per (M chunk, K chunk).
+template <typename BlockCtx>
+struct LoadBL0FullTool {
+    __aicore__ inline void operator()(const BlockCtx& blockCtx, LocalTensor<typename BlockCtx::WeightT>& bl0Full,
+                                      LocalTensor<typename BlockCtx::WeightT>& bl1) const
+    {
+        using WeightT = typename BlockCtx::WeightT;
+        Load2DBitModeParam param;
+        param.SetMStartPosition(0);
+        param.SetKStartPosition(0);
+        param.SetMStep(static_cast<uint16_t>(blockCtx.n1PerCore));
+        param.SetKStep(static_cast<uint16_t>(blockCtx.k1Total));
+        param.SetSrcStride(static_cast<int32_t>(blockCtx.n1PerCore));
+        param.SetDstStride(static_cast<uint16_t>(blockCtx.n1PerCore));
+        param.SetIfTranspose(false);
+        LoadData<TPosition::B2, TPosition::B1, WeightT>(bl0Full, bl1, param);
+    }
+};
+
+// Element offset of the kL0 chunk starting at fmap-K offset kOff inside the L0B-resident
+// weight slice: fractal rows of (n1PerCore * GN0 * GK0) elements each. kOff is a
+// multiple of GK0 (kL0 is GK0-aligned — the same invariant LoadBL0Tool's
+// KStartPosition = kOff / GK0 relies on), so the chunk starts exactly on a row.
+template <typename BlockCtx>
+__aicore__ inline uint32_t L0BFullChunkOffset(const BlockCtx& blockCtx, uint32_t kOff)
+{
+    return (kOff / BlockCtx::GK0) * blockCtx.n1PerCore * GN0 * BlockCtx::GK0;
+}
+
 // ------------------------------------------------------------------ Mmad
 // fixShiftVal applies to every small-kernel variant under __DAV_35_FAMILY__
 // (the legacy fm-partload used a separate arch id that is equivalent to this
