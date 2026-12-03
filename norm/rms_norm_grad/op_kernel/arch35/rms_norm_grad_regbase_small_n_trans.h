@@ -34,7 +34,7 @@ constexpr uint32_t WS_PARTIAL_ALIGN = 64;
 
 template <typename T_DY, typename T_X, typename T_GAMMA, typename T_DGAMMA>
 class RmsNormGradSmallNTrans {
-    static constexpr int32_t BUFFER_NUM = 2;
+    static constexpr int32_t BUFFER_NUM = 1;
     static constexpr uint32_t BLOCK_SIZE = platform::GetUbBlockSize();
     static constexpr uint32_t VL_FP32 = RmsNormGradRegbase::GetVRegSize() / sizeof(float);
 

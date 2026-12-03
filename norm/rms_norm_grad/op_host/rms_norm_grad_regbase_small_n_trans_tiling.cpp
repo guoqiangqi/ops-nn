@@ -41,10 +41,10 @@ constexpr int64_t TRANS_MIN_VL_PER_CORE = 8;
 constexpr uint64_t RETAINED_SIZE_1K = 1024;
 // 每个核的部分和按一个 FP32 向量长度对齐写入 workspace。
 constexpr int64_t WS_PARTIAL_ALIGN = 64;
-// 16 位 dy/x 的 UB 预算（每 A 行，按 rAligned 个元素）：dy/x 行主序各双缓冲 2+2，转置结果 2+2，
-// dx 转置结果 2，dx 行主序单缓冲 2；rstd 双缓冲 2*4 字节。
-constexpr int64_t BYTES_PER_R_ELEMENT = 16;
-constexpr int64_t BYTES_PER_A_ROW_FIX = 2 * sizeof(float);
+// 16 位 dy/x 的 UB 预算（每 A 行，按 rAligned 个元素）：dy/x 行主序各单缓冲 2+2，转置结果 2+2，
+// dx 转置结果 2，dx 行主序单缓冲 2；rstd 单缓冲 4 字节。
+constexpr int64_t BYTES_PER_R_ELEMENT = 12;
+constexpr int64_t BYTES_PER_A_ROW_FIX = sizeof(float);
 } // namespace
 
 int64_t RmsNormGradSmallNTransTiling::CalcMaxTileALen() const
