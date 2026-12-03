@@ -6,13 +6,9 @@
 
 This fusion changes the Conv3DTranspose operator that matches the graph fusion pattern to the Conv3DTransposeV2 operator. During the process, a Transpose operator is added to the filter that satisfies the constraints.
 
-Before fusion:
+As shown in the figure below for the before and after of fusion:
 
-![](../../../docs/en/figures/conv3d_transpose_to_v2_fusion_pass_1.png)
-
-After fusion:
-
-![](../../../docs/en/figures/conv3d_transpose_to_v2_fusion_pass_2.png)
+![](../../../docs/en/figures/conv3d_transpose_to_v2_fusion_pass.png)
 
 ## Constraints
 

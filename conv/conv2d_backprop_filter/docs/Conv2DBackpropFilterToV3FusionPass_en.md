@@ -6,13 +6,9 @@
 
 This fusion changes the Conv2DBackpropFilter operator that matches the graph fusion pattern into a Conv3DBackpropFilter operator. During the process, an Unsqueeze operator is added to the input x and out\_backprop to ensure that the input dimension of Conv3DBackpropFilter is 5D. A Squeeze operator is added to the output of Conv3DBackpropFilter to ensure that the final output is 4D, which matches the output dimension of Conv2DBackpropFilter.
 
-Before fusion:
+As shown in the figure below for the before and after of fusion:
 
-![](../../../docs/en/figures/conv2d_backprop_filter_to_v3_fusion_pass_1.png)
-
-After fusion:
-
-![](../../../docs/en/figures/conv2d_backprop_filter_to_v3_fusion_pass_2.png)
+![](../../../docs/en/figures/conv2d_backprop_filter_to_v3_fusion_pass.png)
 
 ## Constraints
 
