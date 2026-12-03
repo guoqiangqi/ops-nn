@@ -60,15 +60,16 @@ def kl_div_loss_grad_golden(
         value.astype(np.float32) if value.dtype == np.float64 else value
         for value in (grad, input_, target)
     )
-    grad_shape = grad.shape
     input_shape = input_.shape
     target_shape = target.shape
     dtype = input_.dtype
 
-    shape_list = _broadcast_to_maxshape([grad_shape, input_shape, target_shape])
+    # 输出shape为input(self)与target broadcast后的结果，grad与target广播到该shape参与计算
+    shape_list = _broadcast_to_maxshape([input_shape, target_shape])
+    out_shape = shape_list[-1]
 
-    grad = np.broadcast_to(grad, shape_list[-1])
-    target = np.broadcast_to(target, shape_list[-1])
+    grad = np.broadcast_to(grad, out_shape)
+    target = np.broadcast_to(target, out_shape)
 
     if dtype.name == "float16" or dtype.name == "bfloat16":
         grad = grad.astype("float32")
@@ -79,10 +80,11 @@ def kl_div_loss_grad_golden(
         target = np.exp(target)
     res = grad * target
     res = -1 * res
-    Element_total = input_.size
+    # reduction缩放系数按输出(broadcast结果)的shape计算，不按input的shape计算
+    Element_total = int(np.prod(out_shape)) if len(out_shape) else 1
 
     if reduction == "batchmean":
-        batch_size = input_.shape[0] if input_.ndim else 1
+        batch_size = out_shape[0] if len(out_shape) else 1
         res = res / batch_size
     elif reduction == "mean":
         res = res / Element_total

@@ -41,7 +41,7 @@ protected:
     ge::graphStatus CalcOutputDtype();
     ge::graphStatus CalcInputDtype();
     ge::graphStatus CheckInputShape();
-    float CalcReductionCof(const gert::Shape& inputLabelShape);
+    float CalcReductionCof(const gert::Shape& outputShape);
     ge::graphStatus CalcDiffDtype();
 
     ge::graphStatus RunFp16BroadcastTiling(float reducationCof);

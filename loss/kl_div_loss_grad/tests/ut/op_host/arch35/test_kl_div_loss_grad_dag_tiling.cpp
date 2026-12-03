@@ -521,16 +521,30 @@ TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_batchmean_zero_batch_failed)
                               ge::DT_FLOAT, reduction, logTarget, ge::GRAPH_FAILED, tilingKey);
 }
 
-// self shape differs from y shape: rejected by CheckInputShape. The interface doc requires the
-// shape of self to be the same as the shape of out, so a mismatch must fail the tiling entry.
-// self=(2,1) still broadcasts to grad/target/y=(2,4), so the failure can only come from the
-// CheckInputShape guard, not from any broadcast-compatibility validation.
-TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_self_y_shape_mismatch_failed)
+// 正例（新契约）：y的shape为broadcast(self, target)，self的shape可小于y（沿broadcast维放大）。
+// self=(2,1)、target=(2,4)，broadcast结果=(2,4)与y一致，tiling应成功。
+TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_self_smaller_than_y_broadcast_success)
 {
     std::initializer_list<int64_t> gradShape = {2, 4};
     std::initializer_list<int64_t> inputShape = {2, 1};
     std::initializer_list<int64_t> targetShape = {2, 4};
     std::initializer_list<int64_t> outputShape = {2, 4};
+    std::string reduction = "mean";
+    bool logTarget = false;
+    uint64_t tilingKey = 0;
+    DoKlDivLossGradStatusCase(gradShape, inputShape, targetShape, outputShape, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                              ge::DT_FLOAT, reduction, logTarget, ge::GRAPH_SUCCESS, tilingKey);
+    EXPECT_NE(tilingKey & KDLG_LOG_TARGET_MASK, 0U); // false -> UI_LIST index 1 -> bit set
+}
+
+// 负例（新契约）：y的shape与broadcast(self, target)的结果不一致，tiling阶段拒绝。
+// self=(2,1)、target=(2,4)，broadcast结果=(2,4) != y=(2,5)。
+TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_y_not_broadcast_result_failed)
+{
+    std::initializer_list<int64_t> gradShape = {2, 4};
+    std::initializer_list<int64_t> inputShape = {2, 1};
+    std::initializer_list<int64_t> targetShape = {2, 4};
+    std::initializer_list<int64_t> outputShape = {2, 5};
     std::string reduction = "mean";
     bool logTarget = false;
     uint64_t tilingKey = 0;
@@ -663,4 +677,77 @@ TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_prepare_ascendc_ub_size_zero_fai
     parseContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     EXPECT_EQ(optiling::KlDivLossGradTilingPrepareAscendC(parseContext), ge::GRAPH_FAILED);
+}
+
+// 形状契约（新）：输出y为self与target broadcast后的shape；grad与self须满足broadcast关系，且grad须能广播到y的shape。
+// 正例：grad沿广播维放大到y的shape（[2048,1,1] -> [2048,1,48]）
+TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_broadcast_grad_success)
+{
+    std::initializer_list<int64_t> gradShape = {2048, 1, 1};
+    std::initializer_list<int64_t> inputShape = {2048, 1, 48};
+    std::initializer_list<int64_t> targetShape = {1, 1, 48};
+    std::initializer_list<int64_t> outputShape = {2048, 1, 48};
+    std::string reduction = "mean";
+    bool logTarget = false;
+    uint64_t tilingKey = 0;
+    DoKlDivLossGradStatusCase(gradShape, inputShape, targetShape, outputShape, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                              ge::DT_FLOAT16, ge::DT_FLOAT16, reduction, logTarget, ge::GRAPH_SUCCESS, tilingKey);
+}
+
+// reduction系数（新契约）：mean/batchmean按输出y的shape计算，不按input(self)的shape计算。
+// self=(2048,1,1)沿dim2放大到y=(2048,1,96)，mean的除数应为y的元素数(2048*96)而非self的元素数(2048)。
+TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_mean_cof_from_output_shape)
+{
+    std::initializer_list<int64_t> inputShape1 = {2048, 1, 96}; // grad
+    std::initializer_list<int64_t> inputShape2 = {2048, 1, 1};  // self
+    std::initializer_list<int64_t> inputShape3 = {2048, 1, 96}; // target
+    std::initializer_list<int64_t> outputShape = {2048, 1, 96};
+    std::string reduction = "mean";
+    bool logTarget = false;
+    float expectedReductionCof = static_cast<float>(1.0 / (2048.0 * 1.0 * 96.0));
+    DoKlDivLossGradDagTilingCase(inputShape1, inputShape2, inputShape3, outputShape, ge::DT_FLOAT /*inputdtype*/,
+                                 reduction, logTarget, expectedReductionCof);
+}
+
+// reduction系数（新契约）：batchmean按输出y的第0维计算。
+TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_batchmean_cof_from_output_shape)
+{
+    std::initializer_list<int64_t> inputShape1 = {2048, 1, 96}; // grad
+    std::initializer_list<int64_t> inputShape2 = {2048, 1, 1};  // self
+    std::initializer_list<int64_t> inputShape3 = {2048, 1, 96}; // target
+    std::initializer_list<int64_t> outputShape = {2048, 1, 96};
+    std::string reduction = "batchmean";
+    bool logTarget = false;
+    float expectedReductionCof = static_cast<float>(1.0 / 2048.0);
+    DoKlDivLossGradDagTilingCase(inputShape1, inputShape2, inputShape3, outputShape, ge::DT_FLOAT /*inputdtype*/,
+                                 reduction, logTarget, expectedReductionCof);
+}
+
+// 负例：target的shape与self的shape不满足broadcast关系（broadcast(self,target)不存在），tiling阶段拒绝
+TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_target_exceeds_input_failed)
+{
+    std::initializer_list<int64_t> gradShape = {2048, 1, 48};
+    std::initializer_list<int64_t> inputShape = {2048, 1, 48};
+    std::initializer_list<int64_t> targetShape = {2049, 1, 48};
+    std::initializer_list<int64_t> outputShape = {2048, 1, 48};
+    std::string reduction = "mean";
+    bool logTarget = false;
+    uint64_t tilingKey = 0;
+    DoKlDivLossGradStatusCase(gradShape, inputShape, targetShape, outputShape, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                              ge::DT_FLOAT, reduction, logTarget, ge::GRAPH_FAILED, tilingKey);
+}
+
+// 负例：grad与self满足broadcast关系（[2048,2,48]与[2048,1,48]），但grad的shape不能广播到y的shape
+// （broadcast([2048,2,48],[2048,1,48])=[2048,2,48] != y=[2048,1,48]），tiling阶段拒绝
+TEST_F(KlDivLossGradDagTiling, kl_div_loss_grad_tiling_grad_exceeds_output_failed)
+{
+    std::initializer_list<int64_t> gradShape = {2048, 2, 48};
+    std::initializer_list<int64_t> inputShape = {2048, 1, 48};
+    std::initializer_list<int64_t> targetShape = {1, 1, 48};
+    std::initializer_list<int64_t> outputShape = {2048, 1, 48};
+    std::string reduction = "mean";
+    bool logTarget = false;
+    uint64_t tilingKey = 0;
+    DoKlDivLossGradStatusCase(gradShape, inputShape, targetShape, outputShape, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                              ge::DT_FLOAT, reduction, logTarget, ge::GRAPH_FAILED, tilingKey);
 }
