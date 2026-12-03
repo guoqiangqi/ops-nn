@@ -271,7 +271,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>Failed to obtain the shapes of x1, x2, gamma, beta, yOut, meanOut, rstdOut, or xOut in the tiling phase.</td>
     </tr>
     <tr>
-      <td>The number of dimensions of the shape of x1 or gamma is greater than 8 or less than 0.</td>
+      <td>The number of dimensions of the shape of x1 or gamma is greater than 8.</td>
     </tr>
     <tr>
       <td>The numbers of dimensions of x1, x2, yOut, meanOut, rstdOut, and xOut are inconsistent.</td>
@@ -347,8 +347,8 @@ aclnnStatus aclnnAddLayerNorm(
     <!-- npu="310p" id8 -->
     - <term>Atlas inference products</term>: x1, x2, beta, gamma, and biasOptional support FLOAT32 and FLOAT16.
     <!-- end id8 -->
-    <!-- npu="A3,910b" id9 -->
-    - <term>Atlas A2 products</term> and <term>Atlas A3 products</term>: x1, x2, beta, gamma, and biasOptional support FLOAT32, FLOAT16, and BFLOAT16.
+    <!-- npu="950,A3,910b" id9 -->
+    - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>, and <term>Ascend 950PR&950DT products</term>: x1, x2, beta, gamma, and biasOptional support FLOAT32, FLOAT16, and BFLOAT16.
     <!-- end id9 -->
     - rstdOut and meanOut support: FLOAT32.
   - Data format support: ND.
@@ -357,15 +357,10 @@ aclnnStatus aclnnAddLayerNorm(
   - <term>Atlas inference products</term>: The length of the last dimension of the five inputs x1, x2, beta, gamma, and biasOptional must be greater than or equal to 32 bytes.
   <!-- end id10 -->
 
-- **Unsupported Type Description**
-  - DOUBLE: DOUBLE is not supported.
-- **Boundary Value Scenario Description**
-  - When the input is Inf, the output is Inf.
-  - When the input is NaN, the output is NaN.
 - **Supported Data Types by Product**
 
-  <!-- npu="A3,910b" id11 -->
-  - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>:
+  <!-- npu="950,A3,910b" id11 -->
+  - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>, and <term>Ascend 950PR&950DT products</term>:
 
     | x1 Data Type | x2 Data Type | Gamma Data Type | Beta Data Type | biasOptional Data Type | yOut Data Type | meanOut Data Type | rstdOut Data Type | xOut Data Type |
     | -------- | -------- | ------------- | ------------- | ----------- | --------- | --------- | --------- | :-------- |
