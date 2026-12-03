@@ -79,12 +79,17 @@ public:
         // Init Pipe
         pipe_ = pipeIn;
 
+        // Full-width register loads (VL_FP32 elements) on the last row can read past the
+        // buffer when nFBA < VL_FP32; round up to a VL_FP32 multiple to accommodate.
         int64_t dyBufLen = td_->dgammaMfactorBlockAligned * td_->dgammaNfactorBlockAligned;
+        dyBufLen = (dyBufLen + VL_FP32 - 1) / VL_FP32 * VL_FP32;
         pipe_->InitBuffer(inQueueDy_, TRIPLE_BUFFER, dyBufLen * sizeof(T));
         pipe_->InitBuffer(inQueueX_, TRIPLE_BUFFER, dyBufLen * sizeof(T));
         pipe_->InitBuffer(dgammaCalcBuf_, dyBufLen * sizeof(float));
 
-        pipe_->InitBuffer(inQueueRstd_, TRIPLE_BUFFER, td_->dgammaMfactorBlockAligned * sizeof(float));
+        // 3 VECIN queues: dy/x with TRIPLE_BUFFER(3) + rstd with DOUBLE_BUFFER(2) = 8 blocks,
+        // within the A5 8-block VECIN limit (9 would exceed it).
+        pipe_->InitBuffer(inQueueRstd_, DOUBLE_BUFFER, td_->dgammaMfactorBlockAligned * sizeof(float));
         int64_t nFactorAlignedBufSize = td_->dgammaNfactorBlockAligned * sizeof(float);
         pipe_->InitBuffer(dgammaTmpOutQueue_, DOUBLE_BUFFER, nFactorAlignedBufSize);
         pipe_->InitBuffer(reduceOutTmpBuffer_, nFactorAlignedBufSize);
