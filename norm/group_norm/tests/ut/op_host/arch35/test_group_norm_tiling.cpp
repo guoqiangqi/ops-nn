@@ -189,13 +189,9 @@ TEST_F(GroupNormTiling, SelectsTwoPassGeneralized)
     EXPECT_EQ(key, 1130);
 }
 
-TEST_F(GroupNormTiling, FillsEmptyReductionStatistics)
+TEST_F(GroupNormTiling, RejectsEmptyReduction)
 {
-    uint64_t key = 0;
-    uint32_t cores = 0;
-    EXPECT_EQ(RunTiling({2, 16, 0, 8}, 4, ge::DT_FLOAT16, ge::DT_FLOAT16, &key, UB_SIZE, &cores), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(key, 1140U);
-    EXPECT_EQ(cores, 1U);
+    EXPECT_EQ(RunTiling({2, 16, 0, 8}, 4, ge::DT_FLOAT16, ge::DT_FLOAT16), ge::GRAPH_FAILED);
 }
 
 TEST_F(GroupNormTiling, SupportsEmptyBatch)
@@ -213,14 +209,9 @@ TEST_F(GroupNormTiling, SupportsEmptyBatch)
     EXPECT_EQ(tilingDataRealCoreNum, 0);
 }
 
-TEST_F(GroupNormTiling, FillsEmptyChannelStatistics)
+TEST_F(GroupNormTiling, RejectsEmptyChannel)
 {
-    uint64_t key = 0;
-    uint32_t cores = 0;
-    EXPECT_EQ(RunTiling({4097, 0, 8, 8}, 4, ge::DT_FLOAT, ge::DT_FLOAT, &key, UB_SIZE, &cores), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(key, 1140U);
-    EXPECT_EQ(cores, 3U);
-    EXPECT_EQ(RunTiling({INT64_MAX, 0}, 4, ge::DT_FLOAT, ge::DT_FLOAT), ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling({2, 0, 8, 8}, 4, ge::DT_FLOAT, ge::DT_FLOAT), ge::GRAPH_FAILED);
 }
 
 TEST_F(GroupNormTiling, RejectsMixedDtype)

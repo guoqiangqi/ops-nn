@@ -149,6 +149,11 @@ static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     int64_t channel = xShape.GetDim(DIM_1);
+    OP_CHECK_IF(channel <= 0,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
+                                                      "The channel dimension of x must be greater than 0"),
+                return ge::GRAPH_FAILED);
+
     // 校验gamma和beta的shape及数据类型。
     auto gammaShapePtr = context->GetInputShape(INPUT_IDX_GAMMA);
     OP_CHECK_NULL_WITH_CONTEXT(context, gammaShapePtr);
@@ -664,22 +669,13 @@ static ge::graphStatus SetTilingForAscend950(const gert::TilingContext* context,
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus SetEmptyTilingData(gert::TilingContext* context, int64_t batch, GroupNormTilingData& tilingData)
+static ge::graphStatus SetEmptyBatchTilingData(gert::TilingContext* context, GroupNormTilingData& tilingData)
 {
-    int64_t numStats;
-    OP_CHECK_IF(__builtin_mul_overflow(batch, tilingData.get_numGroups(), &numStats),
-                ReportTilingFailure(context->GetNodeName(), "N * num_groups exceeds int64."), return ge::GRAPH_FAILED);
-    const auto key = batch == 0 ? GroupNormTilingKey::TILINGKEY_WELFORD_PERF : GroupNormTilingKey::TILINGKEY_EMPTY;
-    const int64_t tiles = numStats / PROCESSSIZE + (numStats % PROCESSSIZE != 0);
-    auto cores = context->GetCompileInfo<GroupNormCompileInfo>()->coreNum;
-    OP_CHECK_IF(cores <= 0, ReportTilingFailure(context->GetNodeName(), "The core count must be positive."),
-                return ge::GRAPH_FAILED);
-    tilingData.set_realCoreNum(std::min<int64_t>(tiles, cores));
-    tilingData.set_elemNum(numStats);
-    tilingData.set_processSize(PROCESSSIZE);
-    tilingData.set_tilingKey(static_cast<int64_t>(key));
+    tilingData.set_realCoreNum(0);
+    tilingData.set_tilingKey(static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_WELFORD_PERF));
     OP_CHECK_IF(GroupNormSetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeType(), "Failed to save empty-input tiling data."), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeType(), "Failed to save empty-batch tiling data."), return ge::GRAPH_FAILED);
+    // N为0时三个输出均为空，设置零核避免下发Kernel。
     context->SetBlockDim(tilingData.get_realCoreNum());
     context->SetTilingKey(tilingData.get_tilingKey());
     size_t* workspaces = context->GetWorkspaceSizes(1);
@@ -703,7 +699,12 @@ ge::graphStatus SetGroupNormTilingData(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, xTensor);
     const gert::Shape& xShape = xTensor->GetStorageShape();
     if (xShape.GetShapeSize() == 0) {
-        return SetEmptyTilingData(context, xShape.GetDim(DIM_0), tilingData);
+        OP_CHECK_IF(
+            xShape.GetDim(DIM_0) != 0,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
+                                                  "An empty x is supported only when the batch dimension is 0"),
+            return ge::GRAPH_FAILED);
+        return SetEmptyBatchTilingData(context, tilingData);
     }
     OP_CHECK_IF((SetTilingParams(context, tilingData) != ge::GRAPH_SUCCESS),
                 OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "Set tilingParams failed."), return ge::GRAPH_FAILED);
