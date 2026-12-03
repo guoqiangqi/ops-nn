@@ -19,7 +19,7 @@ Atlas A3系列产品
 Ascend 950PR&950DT系列产品
 <!-- end id4 -->
 
-![](../../../docs/zh/figures/inplace_add_layer_norm_fusion_pass_1.png)
+![AddLayerNorm 融合为 InplaceAddLayerNorm，归一化结果写回 x1，启用附加输出时将加法结果写回 x2](../../../docs/zh/figures/inplace_add_layer_norm_fusion_pass_1.png)
 
 <!-- end id1 -->
 

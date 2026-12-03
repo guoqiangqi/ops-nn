@@ -123,7 +123,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>x2</td>
       <td>Output</td>
-      <td>Denotes the result output of Add, corresponding to `x` in the formula.</td>
+      <td>When `additional_output` is true, the sum `x` is written back to `x2`. When false, `x2` retains its input value.</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
     </tr>
