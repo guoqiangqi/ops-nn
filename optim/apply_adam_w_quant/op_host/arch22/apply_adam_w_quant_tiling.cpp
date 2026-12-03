@@ -187,7 +187,9 @@ static ge::graphStatus CheckInputShape(const gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
     constexpr size_t maxRank = 8;
     const size_t varRank = varShapePtr->GetOriginShape().GetDimNum();
-    OP_CHECK_IF(varRank == 0 || varRank > maxRank, OP_LOGE(context, "var rank must be in [1, 8], got %zu", varRank),
+    OP_CHECK_IF(varRank == 0 || varRank > maxRank,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "var", std::to_string(varRank).c_str(),
+                                                         "rank must be in [1, 8]"),
                 return ge::GRAPH_FAILED);
     auto varShape = varShapePtr->GetStorageShape();
 
