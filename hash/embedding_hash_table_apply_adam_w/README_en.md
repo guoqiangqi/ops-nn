@@ -193,7 +193,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- The attributes bucket_size and embedding_dim must be greater than 0.
+- The attributes bucket_size and embedding_dim must be greater than 0; embedding_dim must not exceed 2^30-8, and the product of the number of keys and embedding_dim must not exceed 2^32, except when values is FLOAT and embedding_dim is an even number in [6,128] (other than 26 and 62) or greater than 736.
 
 ## Invocation Description
 
