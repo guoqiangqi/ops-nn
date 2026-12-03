@@ -162,6 +162,8 @@ inline ge::graphStatus GetSetLookupOrInsertAttrs(const gert::TilingContext* cont
     }
     // 默认 0：counter 模式下不设阈值，全部准入；counter 模式下负值无意义，显式拒绝
     // （内核按 uint64 比较，负值会导致永不准入）。no_filter 模式不读取 filter_freq，保持基线行为不校验
+    pTiling->set_size(static_cast<int64_t>(*size));
+    pTiling->set_embeddingDim(static_cast<int64_t>(*embeddingDim));
     if (pTiling->get_filterMode() != 0) {
         OP_CHECK_IF(*filterFreq < 0,
                     OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "filter_freq",
@@ -169,8 +171,6 @@ inline ge::graphStatus GetSetLookupOrInsertAttrs(const gert::TilingContext* cont
                     return ge::GRAPH_FAILED);
     }
     pTiling->set_filterFreq(static_cast<int64_t>(*filterFreq));
-    pTiling->set_size(static_cast<int64_t>(*size));
-    pTiling->set_embeddingDim(static_cast<int64_t>(*embeddingDim));
     pTiling->set_defaultKeyOrValue(defaultKeyOrValue == nullptr ? 0 : static_cast<uint32_t>(*defaultKeyOrValue));
     pTiling->set_defaultKey(defaultKey == nullptr ? 0 : static_cast<int64_t>(*defaultKey));
     pTiling->set_defaultValue(defaultValue == nullptr ? 0.0f : static_cast<float>(*defaultValue));

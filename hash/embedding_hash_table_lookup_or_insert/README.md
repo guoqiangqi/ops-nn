@@ -122,7 +122,6 @@
 ## 约束说明
 
 - 需要查表或插入时，`bucket_size`必须大于0。空`keys`返回空张量。当`filter_key_flag=true`、`default_key_or_value=false`且所有key均等于`filter_key`时，每行返回`default_value`，允许桶数为非正数。
-- keys 元素数与 2^32 之差不小于 AI Core 核数×512（仅返回 default_value 的空桶模式不限）。
 - counter 模式下，key 累计命中次数达到 filter_freq 后返回桶内值，此前返回 default_value。
 - filter_key_flag 为 true 时，等于 filter_key 的 key 在 default_key_or_value 为 true 时按 default_key 查表，否则返回 default_value；keys 输入不被修改。
 

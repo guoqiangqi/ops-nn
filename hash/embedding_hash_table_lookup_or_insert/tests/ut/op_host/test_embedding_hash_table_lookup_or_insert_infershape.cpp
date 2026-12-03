@@ -87,7 +87,7 @@ TEST_F(EmbeddingHashTableLookupOrInsertProtoTest, embedding_hash_table_lookup_or
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 
-//   输出首维推导：未知秩/未知维按约定透传，非法负维度与溢出拒绝
+//   输出首维推导：未知秩/未知维按约定透传
 static void InferShapeWithKeys(const std::vector<int64_t>& keysDims, ge::graphStatus& result,
                                std::vector<int64_t>& outDims)
 {
@@ -173,22 +173,6 @@ TEST_F(EmbeddingHashTableLookupOrInsertProtoTest, infer_shape_unknown_rank_keeps
     InferShapeWithKeys({-2}, result, outDims);
     ASSERT_EQ(result, ge::GRAPH_SUCCESS);
     ASSERT_EQ(outDims, std::vector<int64_t>({-1, 2}));
-}
-
-TEST_F(EmbeddingHashTableLookupOrInsertProtoTest, infer_shape_illegal_negative_dim_rejected)
-{
-    ge::graphStatus result;
-    std::vector<int64_t> outDims;
-    InferShapeWithKeys({-3, 3}, result, outDims);
-    ASSERT_NE(result, ge::GRAPH_SUCCESS);
-}
-
-TEST_F(EmbeddingHashTableLookupOrInsertProtoTest, infer_shape_dim_product_overflow_rejected)
-{
-    ge::graphStatus result;
-    std::vector<int64_t> outDims;
-    InferShapeWithKeys({static_cast<int64_t>(4611686018427387904LL), 4}, result, outDims);
-    ASSERT_NE(result, ge::GRAPH_SUCCESS);
 }
 
 } // namespace

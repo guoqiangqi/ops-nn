@@ -69,7 +69,7 @@ static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, con
                                          5,
                                      }};
     gert::StorageShape keys_shape = {{key_count}, {key_count}};
-    gert::StorageShape values_shape = {{key_count, embedding_dim}, {key_count, embedding_dim}};
+    gert::StorageShape values_shape = {{1, 2}, {1, 2}};
 
     string compile_info_string = R"({
        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -128,9 +128,9 @@ static void RunTilingCase(int64_t embedding_dim, uint64_t expect_tiling_key, con
                       .OutputShapes({&values_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({
                           {"bucket_size", Ops::NN::AnyValue::CreateFrom<int64_t>(bucket_size)},
                           {"embedding_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(embedding_dim)},

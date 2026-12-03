@@ -25,8 +25,7 @@ namespace ge {
  *
  *@par Inputs:
  *Inputs include:
- * @li table_handle: A 1-element int64 tensor. Stores the address of the table handle struct, which contains at least
- *     5 int64 fields: [0] table address, [2] number of inserted keys, [4] number of keys not yet exported.
+ * @li table_handle: A tensor. Must be int64. Contains addr of table's infos. shape of [5].
  * @li keys: A tensor. Must be int64. Keys to be insert.
  *
  *@par Outputs:
