@@ -557,19 +557,6 @@ ge::graphStatus TilingForGNTrainingReduce(gert::TilingContext* context)
     } else if (2 * alignNForKahan * static_cast<int64_t>(sizeof(float)) <= kKahanBytesMax) {
         kahanReserveBytes = 2 * alignNForKahan * static_cast<int64_t>(sizeof(float));
     }
-    // tail-A（RA）逐元素标量 two-sum 的 hi/lo（4×laneN float），与 kernel 同公式。
-    int64_t rTotalForKahan = 1;
-    for (int32_t i = 1; i < axisNum; i += 2) {
-        rTotalForKahan *= axisShape[i];
-    }
-    const bool raExactKahan = (!isTailR) && (aTotalForKahan <= kKahanVecMaxA) && (aUnit <= 32) &&
-                              (aTotalForKahan * rTotalForKahan <= (static_cast<int64_t>(1) << 20));
-    if (raExactKahan) {
-        const int64_t raBytes = 4 * aUnit * static_cast<int64_t>(sizeof(float));
-        if (raBytes > kahanReserveBytes) {
-            kahanReserveBytes = raBytes;
-        }
-    }
     const int64_t ubAvailable = ubSize - kCacheBufUbSize - ubReadSlack - kahanReserveBytes;
     int64_t postBufSize = AlignUp(aUnit * maxDtypeSize, blockSize);
     int32_t rSplitIdx = 0;
@@ -804,7 +791,11 @@ ge::graphStatus TilingForGNTrainingReduce(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     if (isGroup) {
-        currentWorkspace[0] = static_cast<size_t>(rGroupCnt) * static_cast<size_t>(aTotal) * sizeof(float) +
+        // laneN ≤ 8（小输出）时 Phase1 写 hi/lo 两块平面做精确合并，workspace 翻倍；
+        // 条件必须与 kernel 的 compGroup_ 完全一致。
+        const int64_t laneNGroup = aUbFactor * innerAProdAlign;
+        const int64_t planes = (laneNGroup <= 8) ? 2 : 1;
+        currentWorkspace[0] = static_cast<size_t>(rGroupCnt) * static_cast<size_t>(aTotal) * planes * sizeof(float) +
                               static_cast<size_t>(sysWorkspace);
     } else {
         currentWorkspace[0] = static_cast<size_t>(sysWorkspace);
