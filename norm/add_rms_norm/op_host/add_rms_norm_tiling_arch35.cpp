@@ -16,6 +16,7 @@
 #define OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_ARCH35_H_
 
 #include "../../norm_common/op_host/norm_error_report.h"
+#include <cmath>
 #include <limits>
 #include "register/op_impl_registry.h"
 #include "add_rms_norm_tiling.h"
@@ -570,10 +571,12 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const float* epsilon = attrs->GetFloat(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, epsilon);
-    OP_CHECK_IF(*epsilon < 0,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "epsilon",
-                                                      std::to_string(*epsilon).c_str(), "epsilon must be nonnegative"),
-                return ge::GRAPH_FAILED);
+    // NaN 与任何比较恒为假、+Inf >= 0 为真，epsilon < 0 无法拦截二者；对齐共用路径 #7397 口径。
+    OP_CHECK_IF(
+        !std::isfinite(*epsilon) || *epsilon < 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "epsilon", std::to_string(*epsilon).c_str(),
+                                              "a finite value greater than or equal to zero"),
+        return ge::GRAPH_FAILED);
     int64_t gammaSize = gammaShape.GetShapeSize();
     int64_t xSize = xShape.GetShapeSize();
     OP_CHECK_IF(gammaSize < 0 || xSize < 0,
