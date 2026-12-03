@@ -153,7 +153,7 @@ inline ge::graphStatus AddRowRangesKahanTiling(gert::TilingContext* context, int
     uint64_t tilingKey = GET_TPL_TILING_KEY(ADD_ROW_RANGES_TPL_SCH_MODE_KAHAN);
     context->SetTilingKey(tilingKey);
     OP_LOGD(context,
-            "AddRowRanges kahan route: soc=ASCEND950 M=%ld N=%ld K=%ld groups=%ld tileCols=%ld rowsPerTask=%ld "
+            "AddRowRanges kahan route: arch=RegBase M=%ld N=%ld K=%ld groups=%ld tileCols=%ld rowsPerTask=%ld "
             "numRowBlocks=%ld tasks=%ld usedCoreNum=%ld key=%lu",
             M, N, K, groups, tileCols, rowsPerTask, numRowBlocks, tasks, usedCoreNum, tilingKey);
 

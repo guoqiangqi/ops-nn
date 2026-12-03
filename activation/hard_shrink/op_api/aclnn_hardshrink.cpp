@@ -37,8 +37,8 @@ static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = 
 
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910 ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) {
+    const auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (npuArch == Ops::Base::DAV_1001 || npuArch == Ops::Base::DAV_2002) {
         return ASCEND910_DTYPE_SUPPORT_LIST;
     } else {
         return ASCEND910B_DTYPE_SUPPORT_LIST;
