@@ -33,6 +33,7 @@ using Conv2DTilingData = Ops::NN::Conv2dV2::Conv2DTilingData;
 #include "../conv2d_v2/arch51/conv2d_v2_instr_impl_arch51.h"
 #include "../common/arch51/conv_common_func_arch51.h"
 #include "../common/arch51/conv_iterate_impl_arch51.h"
+#include "../conv2d_v2/arch51/small_case_opt/fm_partload_5162.h"
 #endif
 
 using namespace AscendC;
@@ -169,6 +170,15 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
             }
         }
     } else if constexpr (SmallKernel == CONV_SMALL_KERNEL_FM_PARTLOAD) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        // 5162 fm_partload（含 bias + scalar/vector quant/relu 的 FB 链路）。
+        constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
+        constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
+        small_conv_5162::FmPartloadPipeline5162<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type, isNHWCin,
+                                                isNHWCout, weightFormat, Conv2DTilingData>
+            op;
+        op(tilingData, x, filter, bias, y0, &extendParams);
+#else
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
         constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));
@@ -177,6 +187,7 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
                                        ConvFormat::FRACTAL_Z, isHw, oneBatch, Conv2DTilingData>
             op;
         op(tilingData, x, filter, bias, y0, &extendParams);
+#endif
     } else if constexpr (SmallKernel == CONV_SMALL_KERNEL && weightFormat == ConvFormat::FRACTAL_Z) {
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
