@@ -741,7 +741,7 @@ static bool CheckConvGroups(const InferShapeContext* context, ConvOpInfo& opInfo
     bool unknownShape = opInfo.unknownShapeX || opInfo.unknownShapeW;
     if (groups == 0 || (!unknownShape && groups <= 0)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "groups", std::to_string(groups).c_str(),
-                                              "the value should be greater than 0");
+                                              "The value of groups must be greater than 0");
         return false;
     }
 
@@ -953,7 +953,12 @@ static bool SetConvYShape(InferShapeContext* context, ConvOpInfo& opInfo)
     const gert::CompileTimeTensorDesc* yDesc = context->GetOutputDesc(opInfo.paramIdx.outputIdx);
     OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, yDesc);
     const ge::Format yFormat = yDesc->GetOriginFormat();
-    OP_LOGE_IF(yFormat == ge::Format::FORMAT_RESERVED, false, context->GetNodeName(), "get format failed: %d", yFormat);
+    if (yFormat == ge::Format::FORMAT_RESERVED) {
+        const char* correctFormat = opInfo.isConv3DLike ? "NCDHW, NDHWC" : "NCHW, NHWC";
+        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "y", ge::TypeUtils::FormatToSerialString(yFormat).c_str(),
+                                   correctFormat);
+        return false;
+    }
 
     bool unknownRank = opInfo.unknownRankX || opInfo.unknownRankW;
     if (unknownRank) {
@@ -1390,13 +1395,21 @@ static ge::graphStatus InferShapeForConvInner(InferShapeContext* context, OpPara
     const gert::CompileTimeTensorDesc* xDesc = context->GetInputDesc(opInfo.paramIdx.fMapIdx);
     OPS_CHECK_NULL_WITH_CONTEXT(context, xDesc);
     const ge::Format xFormat = xDesc->GetOriginFormat();
-    OP_LOGE_IF(xFormat == ge::Format::FORMAT_RESERVED, ge::GRAPH_FAILED, context->GetNodeName(),
-               "Get x format failed: %d.", xFormat);
+    if (xFormat == ge::Format::FORMAT_RESERVED) {
+        const char* correctFormat = opInfo.isConv3DLike ? "NCDHW, NDHWC" : "NCHW, NHWC";
+        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "x", ge::TypeUtils::FormatToSerialString(xFormat).c_str(),
+                                   correctFormat);
+        return ge::GRAPH_FAILED;
+    }
     const gert::CompileTimeTensorDesc* wDesc = context->GetInputDesc(opInfo.paramIdx.weightIdx);
     OPS_CHECK_NULL_WITH_CONTEXT(context, wDesc);
     const ge::Format wFormat = wDesc->GetOriginFormat();
-    OP_LOGE_IF(wFormat == ge::Format::FORMAT_RESERVED, ge::GRAPH_FAILED, context->GetNodeName(),
-               "Get w format failed: %d.", wFormat);
+    if (wFormat == ge::Format::FORMAT_RESERVED) {
+        const char* correctFormat = opInfo.isConv3DLike ? "NCDHW, NDHWC, DHWCN" : "NCHW, NHWC, HWCN";
+        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "filter",
+                                   ge::TypeUtils::FormatToSerialString(wFormat).c_str(), correctFormat);
+        return ge::GRAPH_FAILED;
+    }
     GetConvShapeIdx(xFormat, opInfo.xFormatIdx);
     GetConvShapeIdx(wFormat, opInfo.wFormatIdx);
 
@@ -1539,13 +1552,21 @@ ge::graphStatus InferShapeRangeForConvInner(gert::InferShapeRangeContext* contex
     const auto xDesc = context->GetInputDesc(opInfo.paramIdx.fMapIdx);
     OPS_CHECK_NULL_WITH_CONTEXT(context, xDesc);
     const auto xFormat = xDesc->GetOriginFormat();
-    OP_LOGE_IF(xFormat == ge::Format::FORMAT_RESERVED, ge::GRAPH_FAILED, context->GetNodeName(),
-               "Get x format failed: %d.", xFormat);
+    if (xFormat == ge::Format::FORMAT_RESERVED) {
+        const char* correctFormat = opInfo.isConv3DLike ? "NCDHW, NDHWC" : "NCHW, NHWC";
+        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "x", ge::TypeUtils::FormatToSerialString(xFormat).c_str(),
+                                   correctFormat);
+        return ge::GRAPH_FAILED;
+    }
     const auto wDesc = context->GetInputDesc(opInfo.paramIdx.weightIdx);
     OPS_CHECK_NULL_WITH_CONTEXT(context, wDesc);
     const auto wFormat = wDesc->GetOriginFormat();
-    OP_LOGE_IF(wFormat == ge::Format::FORMAT_RESERVED, ge::GRAPH_FAILED, context->GetNodeName(),
-               "Get w format failed: %d.", wFormat);
+    if (wFormat == ge::Format::FORMAT_RESERVED) {
+        const char* correctFormat = opInfo.isConv3DLike ? "NCDHW, NDHWC, DHWCN" : "NCHW, NHWC, HWCN";
+        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "filter",
+                                   ge::TypeUtils::FormatToSerialString(wFormat).c_str(), correctFormat);
+        return ge::GRAPH_FAILED;
+    }
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const char* padMode = attrs->GetAttrPointer<char>(opInfo.paramIdx.padModeIdx);
