@@ -456,15 +456,20 @@ template <typename X_T, typename INDEX_T, typename U, int32_t AXIS>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_2048) inline void GatherDim3ComputeTransPose(
     __gm__ INDEX_T* indexGm, __gm__ X_T* yGm, __gm__ X_T* xGm, U m, U shift, U m1, U shift1, U indexStride, U xStridex,
     U indexContiguousStride, U yStride, U indexStride1, U xStridex1, U indexContiguousStride1, U yStride1,
-    U indexStride2, U xStridex2, U batchNum, U coreOffset)
+    U indexStride2, U xStridex2, U batchNum, U coreOffset, int64_t axisBound)
 {
+    bool hasIndexError = false;
     for (U i = threadIdx.x + coreOffset; i < batchNum; i += blockDim.x) {
         //  [a, b, c]  -> [b, a, c]
         U dim1Index = Simt::UintDiv(i, m, shift);
         U newIdx2 = i - dim1Index * indexContiguousStride;
         U dim0Index = Simt::UintDiv(newIdx2, m1, shift1);
         U dim2Index = newIdx2 - dim0Index * indexContiguousStride1;
-        U indexVal = indexGm[dim0Index * indexStride + dim1Index * indexStride1 + dim2Index * indexStride2];
+        INDEX_T indexVal = indexGm[dim0Index * indexStride + dim1Index * indexStride1 + dim2Index * indexStride2];
+        if (!(indexVal >= 0 && indexVal < axisBound)) [[unlikely]] {
+            hasIndexError = true;
+            continue;
+        }
         U yIndex = dim0Index * yStride + dim1Index * yStride1 + dim2Index;
         if constexpr (AXIS == 0) {
             yGm[yIndex] = xGm[indexVal * xStridex + dim1Index * xStridex1 + dim2Index * xStridex2];
@@ -474,20 +479,26 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_2048) inline void GatherDim3Compu
             yGm[yIndex] = xGm[dim0Index * xStridex + dim1Index * xStridex1 + indexVal * xStridex2];
         }
     }
+    ascendc_assert(!hasIndexError, "GatherElements index out of bounds\n");
 }
 
 template <typename X_T, typename INDEX_T, typename U, int32_t AXIS>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_2048) inline void GatherDim3ComputeTransPoseB64(
     __gm__ INDEX_T* indexGm, __gm__ X_T* yGm, __gm__ X_T* xGm, __ubuf__ U* stride, U m, U shift, U m1, U shift1,
-    U batchNum, U coreOffset)
+    U batchNum, U coreOffset, int64_t axisBound)
 {
+    bool hasIndexError = false;
     for (U i = threadIdx.x + coreOffset; i < batchNum; i += blockDim.x) {
         //  [a, b, c]  -> [b, a, c]
         U dim1Index = Simt::UintDiv(i, m, shift);
         U newIdx2 = i - dim1Index * stride[0];
         U dim0Index = Simt::UintDiv(newIdx2, m1, shift1);
         U dim2Index = newIdx2 - dim0Index * stride[1];
-        U indexVal = indexGm[dim0Index * stride[3] + dim1Index * stride[4] + dim2Index * stride[5]];
+        INDEX_T indexVal = indexGm[dim0Index * stride[3] + dim1Index * stride[4] + dim2Index * stride[5]];
+        if (!(indexVal >= 0 && indexVal < axisBound)) [[unlikely]] {
+            hasIndexError = true;
+            continue;
+        }
         U yIndex = dim0Index * stride[6] + dim1Index * stride[7] + dim2Index;
         if constexpr (AXIS == 0) {
             yGm[yIndex] = xGm[indexVal * stride[9] + dim1Index * stride[10] + dim2Index * stride[11]];
@@ -497,6 +508,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_2048) inline void GatherDim3Compu
             yGm[yIndex] = xGm[dim0Index * stride[9] + dim1Index * stride[10] + indexVal * stride[11]];
         }
     }
+    ascendc_assert(!hasIndexError, "GatherElements index out of bounds\n");
 }
 
 template <typename X_T, typename INDEX_T, typename COM_T, int32_t DIM_NUM, int32_t AXIS, bool IS_SPECIAL>
@@ -721,7 +733,8 @@ GatherElementsKernelNoContiguous<X_T, INDEX_T, COM_T, DIM_NUM, AXIS, IS_SPECIAL>
                     static_cast<COM_T>(tilingData_->xStride[MS_IDX6]),
                     static_cast<COM_T>(indexContigousStride[MS_IDX6]), static_cast<COM_T>(yStride[MS_IDX6]),
                     static_cast<COM_T>(tilingData_->indexStride[MS_IDX7]),
-                    static_cast<COM_T>(tilingData_->xStride[MS_IDX7]), batchNum, coreOffset);
+                    static_cast<COM_T>(tilingData_->xStride[MS_IDX7]), batchNum, coreOffset,
+                    static_cast<int64_t>(axisBound));
             } else {
                 LocalTensor<COM_T> strideLocal = strideBuf_.Get<COM_T>();
                 uint16_t preFillNum = MAX_DIM_LEN - DIM3;
@@ -735,7 +748,7 @@ GatherElementsKernelNoContiguous<X_T, INDEX_T, COM_T, DIM_NUM, AXIS, IS_SPECIAL>
                 __ubuf__ COM_T* strideAddr = (__ubuf__ COM_T*)(strideLocal.GetPhyAddr());
                 asc_vf_call<GatherDim3ComputeTransPoseB64<X_T, INDEX_T, COM_T, AXIS>>(
                     dim3(THREAD_DIM_2048), indexAddr, yAddr, xAddr, strideAddr, m_[MS_IDX5], shift_[MS_IDX5],
-                    m_[MS_IDX6], shift_[MS_IDX6], batchNum, coreOffset);
+                    m_[MS_IDX6], shift_[MS_IDX6], batchNum, coreOffset, static_cast<int64_t>(axisBound));
             }
         }
     }
