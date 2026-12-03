@@ -17,10 +17,15 @@
 namespace DynamicQuantUpdateScatterND {
 using namespace AscendC;
 
-constexpr uint32_t QUEUE_DEPTH = 1;
+constexpr uint32_t QUEUE_DEPTH = 2;
 constexpr uint32_t BLOCK_BYTES = 32;
 constexpr uint32_t VECTOR_LENGTH_FP32 = AscendC::VECTOR_REG_WIDTH / sizeof(float);
 constexpr float QUANT_MAX = 127.0f;
+// Block-batched contiguous processing for small-row single-tile groups: a block of
+// `BLOCK_ROWS` consecutive rows (contiguous in both updates and var/var_scale output)
+// is loaded and stored as one big transfer, amortising the per-segment MTE overhead.
+constexpr int64_t BLOCK_ROWS = 64;
+constexpr int64_t MAX_BLOCK_ROW = 64;
 
 template <typename IndicesType, typename UpdatesType, bool HasSmoothScales>
 class DynamicQuantUpdateScatterRegbase {
@@ -49,6 +54,12 @@ public:
         pipe_.InitBuffer(outputQueue_, QUEUE_DEPTH, tileElements * sizeof(int8_t));
         pipe_.InitBuffer(indicesQueue_, QUEUE_DEPTH, BLOCK_BYTES);
         pipe_.InitBuffer(scaleBuffer_, BLOCK_BYTES);
+        // Block buffers: sized by MAX_BLOCK_ROW (block batching gated on rowLength <= MAX_BLOCK_ROW),
+        // so they never depend on a possibly-large innerLoopEle.
+        pipe_.InitBuffer(blockUpdatesQ_, QUEUE_DEPTH,
+                         static_cast<uint32_t>(BLOCK_ROWS * MAX_BLOCK_ROW * sizeof(UpdatesType)));
+        pipe_.InitBuffer(blockOutputQ_, QUEUE_DEPTH,
+                         static_cast<uint32_t>(BLOCK_ROWS * MAX_BLOCK_ROW * sizeof(int8_t)));
     }
 
     __aicore__ inline void Process()
@@ -56,12 +67,17 @@ public:
         if (blockIdx_ >= tiling_->coreNum) {
             return;
         }
-        const int64_t groupStart = blockIdx_ * tiling_->eachCoreBsNum;
-        const int64_t groupCount = blockIdx_ == tiling_->coreNum - 1 ? tiling_->lastCoreBsNum : tiling_->eachCoreBsNum;
-        for (int64_t localGroup = 0; localGroup < groupCount; ++localGroup) {
-            const int64_t segmentStart = (groupStart + localGroup) * tiling_->quantReptNum;
-            for (int64_t quantIndex = 0; quantIndex < tiling_->quantReptNum; ++quantIndex) {
-                ProcessSegment(segmentStart + quantIndex);
+        // eachCoreBsNum/lastCoreBsNum now hold a contiguous per-core SEGMENT range
+        // (the tiling splits the full segment space across all AIV cores).
+        const int64_t segStart = blockIdx_ * tiling_->eachCoreBsNum;
+        const int64_t segCount = blockIdx_ == tiling_->coreNum - 1 ? tiling_->lastCoreBsNum : tiling_->eachCoreBsNum;
+        const int64_t rowLength = tiling_->varOrigLastDimSize;
+        const bool singleTile = rowLength <= tiling_->innerLoopEle;
+        if (singleTile) {
+            ProcessGroupSingleTilePipelined(segStart, segCount);
+        } else {
+            for (int64_t i = 0; i < segCount; ++i) {
+                ProcessSegment(segStart + i);
             }
         }
     }
@@ -120,6 +136,188 @@ private:
             smoothScalesQueue_.FreeTensor(smoothLocal);
         }
         CopyOut(outputOffset, count);
+    }
+
+    // Software-pipelined processing of `numSegs` consecutive single-tile rows.
+    // QUEUE_DEPTH>=2 lets the MTE2 load of segment i+1 overlap the VEC compute and
+    // MTE3 store of segment i, instead of serializing every tiny 32-element row.
+    // Block-batched processing of one single-tile group. Consecutive rows within a
+    // group are contiguous in both updates and var/var_scale output, so a block is
+    // loaded and stored as one big transfer instead of per-32-element-row transfers.
+    // Used when rowLength is small; otherwise falls back to per-segment pipelining.
+    __aicore__ inline void ProcessGroupSingleTile(int64_t segmentStart, int64_t numSegs)
+    {
+        const int64_t rowLength = tiling_->varOrigLastDimSize;
+        const uint32_t count = static_cast<uint32_t>(rowLength);
+        if (rowLength > MAX_BLOCK_ROW) {
+            ProcessGroupSingleTilePipelined(segmentStart, numSegs);
+            return;
+        }
+        int64_t outBase = 0;
+        if (!GetOutputOffset(segmentStart, outBase)) {
+            return;
+        }
+        LocalTensor<UpdatesType> smoothLocal;
+        if constexpr (HasSmoothScales) {
+            LoadSmooth();
+            smoothLocal = smoothScalesQueue_.DeQue<UpdatesType>();
+        }
+        for (int64_t bs = 0; bs < numSegs; bs += BLOCK_ROWS) {
+            const int64_t curRows = Min(BLOCK_ROWS, numSegs - bs);
+            LoadBlock((segmentStart + bs) * rowLength, curRows);
+            LocalTensor<UpdatesType> updatesLocal = blockUpdatesQ_.DeQue<UpdatesType>();
+            LocalTensor<int8_t> outputLocal = blockOutputQ_.AllocTensor<int8_t>();
+            for (int64_t r = 0; r < curRows; ++r) {
+                InitMaxValue();
+                LocalTensor<UpdatesType> rowU = updatesLocal[r * rowLength];
+                AccumulateMaxFromLocal(rowU, smoothLocal, count);
+                FinalizeScale();
+                // Per-row scale write keeps the verified CopyScaleOut path (correct for
+                // smooth cases too); the bulk load + bulk var store still remove the
+                // per-row updates/var MTE transfers.
+                CopyScaleOut((outBase / rowLength) + bs + r);
+                LocalTensor<int8_t> rowO = outputLocal[r * rowLength];
+                QuantizeRow(rowU, smoothLocal, rowO, count);
+            }
+            blockUpdatesQ_.FreeTensor(updatesLocal);
+            blockOutputQ_.EnQue(outputLocal);
+            CopyOutBlock(outBase + bs * rowLength, curRows * rowLength);
+        }
+        if constexpr (HasSmoothScales) {
+            smoothScalesQueue_.FreeTensor(smoothLocal);
+        }
+    }
+
+    // Per-segment software-pipelined fallback for rows too long for block batching.
+    __aicore__ inline void ProcessGroupSingleTilePipelined(int64_t segmentStart, int64_t numSegs)
+    {
+        const int64_t rowLength = tiling_->varOrigLastDimSize;
+        const uint32_t count = static_cast<uint32_t>(rowLength);
+        // Prologue: issue the first load so the loop always has one in flight.
+        CopyIn(segmentStart * rowLength, 0, count);
+        for (int64_t i = 0; i < numSegs; ++i) {
+            if (i + 1 < numSegs) {
+                CopyIn((segmentStart + i + 1) * rowLength, 0, count);
+            }
+            int64_t outputOffset = 0;
+            if (!GetOutputOffset(segmentStart + i, outputOffset)) {
+                DropBuffers();
+                continue;
+            }
+            InitMaxValue();
+            LocalTensor<UpdatesType> updatesLocal = updatesQueue_.DeQue<UpdatesType>();
+            LocalTensor<UpdatesType> smoothLocal;
+            if constexpr (HasSmoothScales) {
+                smoothLocal = smoothScalesQueue_.DeQue<UpdatesType>();
+            }
+            AccumulateMaxFromLocal(updatesLocal, smoothLocal, count);
+            FinalizeScale();
+            CopyScaleOut(outputOffset / rowLength);
+            QuantizeFromLocal(updatesLocal, smoothLocal, count);
+            updatesQueue_.FreeTensor(updatesLocal);
+            if constexpr (HasSmoothScales) {
+                smoothScalesQueue_.FreeTensor(smoothLocal);
+            }
+            CopyOut(outputOffset, count);
+        }
+    }
+
+    // Load one block of `rows` contiguous single-tile rows (bulk MTE2 burst).
+    __aicore__ inline void LoadBlock(int64_t updateOffset, int64_t rows)
+    {
+        LocalTensor<UpdatesType> u = blockUpdatesQ_.AllocTensor<UpdatesType>();
+        const int64_t n = rows * tiling_->varOrigLastDimSize;
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(n * sizeof(UpdatesType)), 0, 0, 0};
+        DataCopyPadExtParams<UpdatesType> padParams{true, 0, 0, static_cast<UpdatesType>(0)};
+        DataCopyPad(u, updatesGm_[updateOffset], copyParams, padParams);
+        blockUpdatesQ_.EnQue(u);
+    }
+
+    // Load smooth scales once into smoothScalesQueue_ (broadcast across all rows).
+    __aicore__ inline void LoadSmooth()
+    {
+        LocalTensor<UpdatesType> s = smoothScalesQueue_.AllocTensor<UpdatesType>();
+        const int64_t n = tiling_->varOrigLastDimSize;
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(n * sizeof(UpdatesType)), 0, 0, 0};
+        DataCopyPadExtParams<UpdatesType> padParams{true, 0, 0, static_cast<UpdatesType>(0)};
+        DataCopyPad(s, smoothScalesGm_[0], copyParams, padParams);
+        smoothScalesQueue_.EnQue(s);
+    }
+
+    // Bulk contiguous store of one block's quantized var (V->MTE3 synced).
+    __aicore__ inline void CopyOutBlock(int64_t outputOffset, int64_t n)
+    {
+        LocalTensor<int8_t> outputLocal = blockOutputQ_.DeQue<int8_t>();
+        event_t vectorToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(vectorToMte3);
+        WaitFlag<HardEvent::V_MTE3>(vectorToMte3);
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(n * sizeof(int8_t)), 0, 0, 0};
+        DataCopyPad(varGm_[outputOffset], outputLocal, copyParams);
+        blockOutputQ_.FreeTensor(outputLocal);
+    }
+
+    // Quantize one row into an explicit output tensor (block path; caller owns the
+    // output buffer and does the bulk store).
+    __aicore__ inline void QuantizeRow(LocalTensor<UpdatesType>& updatesLocal,
+                                       LocalTensor<UpdatesType>& smoothLocal,
+                                       LocalTensor<int8_t>& outputLocal, uint32_t count)
+    {
+        LocalTensor<float> scaleLocal = scaleBuffer_.Get<float>();
+        __local_mem__ UpdatesType* updatesAddr = reinterpret_cast<__local_mem__ UpdatesType*>(
+            updatesLocal.GetPhyAddr());
+        __local_mem__ UpdatesType* smoothAddr = nullptr;
+        if constexpr (HasSmoothScales) {
+            smoothAddr = reinterpret_cast<__local_mem__ UpdatesType*>(smoothLocal.GetPhyAddr());
+        }
+        __local_mem__ int8_t* outputAddr = reinterpret_cast<__local_mem__ int8_t*>(outputLocal.GetPhyAddr());
+        __local_mem__ float* scaleAddr = reinterpret_cast<__local_mem__ float*>(scaleLocal.GetPhyAddr());
+
+        __VEC_SCOPE__
+        {
+            Reg::RegTensor<UpdatesType> inputB16;
+            Reg::RegTensor<UpdatesType> smoothB16;
+            Reg::RegTensor<float> inputFp32;
+            Reg::RegTensor<float> smoothFp32;
+            Reg::RegTensor<float> multiplier;
+            Reg::RegTensor<float> quantizedFp32;
+            Reg::RegTensor<int16_t> quantizedInt16;
+            Reg::RegTensor<half> quantizedFp16;
+            Reg::RegTensor<int8_t> quantizedInt8;
+            Reg::MaskReg mask;
+            Reg::DataCopy<float, Reg::LoadDist::DIST_BRC_B32>(multiplier, scaleAddr + 1);
+            uint32_t remaining = count;
+            const uint16_t loops = static_cast<uint16_t>((count + VECTOR_LENGTH_FP32 - 1) / VECTOR_LENGTH_FP32);
+            for (uint16_t loop = 0; loop < loops; ++loop) {
+                mask = Reg::UpdateMask<float>(remaining);
+                Reg::DataCopy<UpdatesType, Reg::LoadDist::DIST_UNPACK_B16>(inputB16,
+                                                                           updatesAddr + loop * VECTOR_LENGTH_FP32);
+                Reg::Cast<float, UpdatesType, CAST_B16_TO_FP32>(inputFp32, inputB16, mask);
+                if constexpr (HasSmoothScales) {
+                    Reg::DataCopy<UpdatesType, Reg::LoadDist::DIST_UNPACK_B16>(smoothB16,
+                                                                               smoothAddr + loop * VECTOR_LENGTH_FP32);
+                    Reg::Cast<float, UpdatesType, CAST_B16_TO_FP32>(smoothFp32, smoothB16, mask);
+                    Reg::Mul(inputFp32, inputFp32, smoothFp32, mask);
+                }
+                Reg::Mul(quantizedFp32, inputFp32, multiplier, mask);
+                Reg::Cast<int16_t, float, CAST_FP32_TO_INT16>(quantizedInt16, quantizedFp32, mask);
+                Reg::Cast<half, int16_t, CAST_INT16_TO_FP16>(quantizedFp16, quantizedInt16, mask);
+                Reg::Cast<int8_t, half, CAST_FP16_TO_INT8>(quantizedInt8, quantizedFp16, mask);
+                Reg::DataCopy<int8_t, Reg::StoreDist::DIST_PACK4_B32>(outputAddr + loop * VECTOR_LENGTH_FP32,
+                                                                      quantizedInt8, mask);
+            }
+        }
+    }
+
+    // Consume the already-enqueued buffers for a segment that must be skipped
+    // (output offset out of range), keeping the pipeline queues balanced.
+    __aicore__ inline void DropBuffers()
+    {
+        LocalTensor<UpdatesType> updatesLocal = updatesQueue_.DeQue<UpdatesType>();
+        updatesQueue_.FreeTensor(updatesLocal);
+        if constexpr (HasSmoothScales) {
+            LocalTensor<UpdatesType> smoothLocal = smoothScalesQueue_.DeQue<UpdatesType>();
+            smoothScalesQueue_.FreeTensor(smoothLocal);
+        }
     }
 
     __aicore__ inline void CacheIndices(int64_t updateBatchIndex)
@@ -417,6 +615,8 @@ private:
     TQue<QuePosition::VECIN, QUEUE_DEPTH> indicesQueue_;
     TQue<QuePosition::VECOUT, QUEUE_DEPTH> outputQueue_;
     TBuf<TPosition::VECCALC> scaleBuffer_;
+    TQue<QuePosition::VECIN, QUEUE_DEPTH> blockUpdatesQ_;
+    TQue<QuePosition::VECOUT, QUEUE_DEPTH> blockOutputQ_;
     GlobalTensor<int8_t> varGm_;
     GlobalTensor<float> varScaleGm_;
     GlobalTensor<IndicesType> indicesGm_;

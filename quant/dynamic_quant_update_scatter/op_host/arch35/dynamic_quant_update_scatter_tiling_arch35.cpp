@@ -354,9 +354,13 @@ ge::graphStatus FillTilingData(gert::TilingContext* context, const TilingInputs&
                 return ge::GRAPH_FAILED);
     const int64_t totalGroups = totalSegments / quantReptNum;
 
-    const int64_t eachCoreGroups = Ops::Base::CeilDiv(totalGroups, inputs.coreNum);
-    const int64_t usedCoreNum = Ops::Base::CeilDiv(totalGroups, eachCoreGroups);
-    const int64_t lastCoreGroups = totalGroups - eachCoreGroups * (usedCoreNum - 1);
+    // Distribute the full SEGMENT range (not just batch*head*axis groups) across all
+    // cores. When totalGroups < coreNum the previous code launched only a handful of
+    // cores, each serially grinding through a huge tail; splitting the segment space
+    // engages every AIV core even for few-group shapes.
+    const int64_t eachCoreSegs = Ops::Base::CeilDiv(totalSegments, inputs.coreNum);
+    const int64_t usedCoreNum = Ops::Base::CeilDiv(totalSegments, eachCoreSegs);
+    const int64_t lastCoreSegs = totalSegments - eachCoreSegs * (usedCoreNum - 1);
 
     const int64_t ubBytesPerElement = inputs.updateDtypeSize + static_cast<int64_t>(sizeof(int8_t)) +
                                       (inputs.hasSmoothScales ? inputs.updateDtypeSize : 0);
@@ -379,8 +383,8 @@ ge::graphStatus FillTilingData(gert::TilingContext* context, const TilingInputs&
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "tiling", "failed to initialize tiling data"),
         return ge::GRAPH_FAILED);
     tiling->coreNum = usedCoreNum;
-    tiling->eachCoreBsNum = eachCoreGroups;
-    tiling->lastCoreBsNum = lastCoreGroups;
+    tiling->eachCoreBsNum = eachCoreSegs;
+    tiling->lastCoreBsNum = lastCoreSegs;
     tiling->updateAxisShape = inputs.updates4d.axis;
     tiling->srcBsStride = inputs.updates4d.axis * inputs.updates4d.tail;
     tiling->dstBsStride = inputs.var4d.axis * inputs.var4d.tail;
@@ -410,9 +414,9 @@ ge::graphStatus FillTilingData(gert::TilingContext* context, const TilingInputs&
     context->SetBlockDim(usedCoreNum);
     context->SetTilingKey(inputs.hasSmoothScales ? TILING_KEY_REGBASE_WITH_SMOOTH : TILING_KEY_REGBASE_NO_SMOOTH);
     OP_LOGD(context->GetNodeName(),
-            "RegBase tiling: cores=%ld groups/core=%ld last=%ld groups=%ld segments=%ld row=%ld tile=%ld "
+            "RegBase tiling: cores=%ld segs/core=%ld last=%ld groups=%ld segments=%ld row=%ld tile=%ld "
             "B/H/U/Q=%ld/%ld/%ld/%ld",
-            usedCoreNum, eachCoreGroups, lastCoreGroups, totalGroups, totalSegments, inputs.originalLastDim,
+            usedCoreNum, eachCoreSegs, lastCoreSegs, totalGroups, totalSegments, inputs.originalLastDim,
             tileElements, inputs.updates4d.batch, inputs.updates4d.head, inputs.updates4d.axis, quantReptNum);
     return ge::GRAPH_SUCCESS;
 }
