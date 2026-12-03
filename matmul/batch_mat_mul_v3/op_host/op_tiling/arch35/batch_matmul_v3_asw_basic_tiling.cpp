@@ -40,7 +40,9 @@ bool BatchMatMulV3AswBasicTiling::IsCapable()
     }
     bool isEqualBatch = batchInfo_->batchA0 == batchInfo_->batchB0 && batchInfo_->batchA1 == batchInfo_->batchB1 &&
                         batchInfo_->batchA2 == batchInfo_->batchB2 && batchInfo_->batchA3 == batchInfo_->batchB3;
-    if (!isEqualBatch) {
+    // A/B的batch数不等视为广播场景，由tensor api的广播模板承接
+    isBroadcast_ = batchInfo_->batchA != batchInfo_->batchB;
+    if (!isEqualBatch && !isBroadcast_) {
         return false;
     }
     if (batchInfo_->batchBias > 1UL) {
@@ -80,6 +82,10 @@ ge::graphStatus BatchMatMulV3AswBasicTiling::DoOpTiling()
     if (IsInputNonContiguousTranspose(context_, 0UL) && IsInputNonContiguousTranspose(context_, 1UL)) {
         runInfo_.innerBatch = batchInfo_->batchC;
     }
+    if (isBroadcast_) {
+        // 广播模板下发ubDB
+        runInfo_.mixInfo.ubDB = MatMulV3TilingHelper::CalcUbDB(compileInfo_, runInfo_.baseM, runInfo_.baseN);
+    }
     // 确认是否切换tensor api
     CheckTensorApiSupport();
     return ge::GRAPH_SUCCESS;
@@ -89,20 +95,9 @@ void BatchMatMulV3AswBasicTiling::CheckTensorApiSupport()
 {
     bool isBatchMatmul = strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0;
     bool isNonContiguous = IsInputNonContiguousTranspose(context_, 0UL) && IsInputNonContiguousTranspose(context_, 1UL);
-    // FP32切K判断
-    bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
-    bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
-    uint64_t fp32SplitKThreshold = args_.kValue > FP32_K_SWITCH_BASE ? FP32_SPLIT_K_BASE2 : FP32_SPLIT_K_BASE1;
-    bool isSplitK = false;
-    // 连续且非全载场景才支持切K
-    if (!isNonContiguous && isFp32 && !args_.isHf32 && isNdFormat && args_.kValue > fp32SplitKThreshold &&
-        fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) {
-        isSplitK = true;
-    }
-    // 非切K且连续场景下才允许切换tensor api实现
-    apiLevel_ = (isBatchMatmul && !isNonContiguous && !isSplitK && !args_.isAvoidTensorApi) ?
-                    MatMulV3ApiLevel::TENSOR_LEVEL :
-                    MatMulV3ApiLevel::BASIC_LEVEL;
+    // 连续场景切换tensor api实现
+    apiLevel_ = (isBatchMatmul && !isNonContiguous && !args_.isAvoidTensorApi) ? MatMulV3ApiLevel::TENSOR_LEVEL :
+                                                                                 MatMulV3ApiLevel::BASIC_LEVEL;
     // 1952当前只支持基础API
     if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
         apiLevel_ = MatMulV3ApiLevel::BASIC_LEVEL;
@@ -114,12 +109,17 @@ uint64_t BatchMatMulV3AswBasicTiling::GetTilingKey() const
     return BatchMatMulV3TilingKey()
         .SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel(MatMulV3Model::BASIC)
+        .SetBatchModel(isBroadcast_ ? MatMulV3BatchModel::BROADCAST_BATCH_MODEL : MatMulV3BatchModel::BATCH_MODEL)
         .SetApiLevel(apiLevel_)
         .GetTilingKey();
 }
 
 ge::graphStatus BatchMatMulV3AswBasicTiling::GetTilingData(TilingResult& tiling) const
 {
+    // 广播场景需下发A/B独立batch维，由老结构承接
+    if (isBroadcast_) {
+        return GetTilingDataImpl<BatchMatMulV3TilingData>(tiling);
+    }
     return GetTilingDataImpl<BatchMatMulV3BasicTilingData>(tiling);
 }
 
