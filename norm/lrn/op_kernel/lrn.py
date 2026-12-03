@@ -7,14 +7,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-"""LRN kernel (PyPTO-Pro) — AscendC delivery port of the PyPTO-Pro Stage-4
-LRN kernel.
-
-Port source (algorithm + tile design, verbatim): ``custom/LRN/test_LRN.py``
-of the pypto-pro workflow (Stage 4 verifier PASS 15/15; 16/16 precision
-cases vs the CPU golden, atol=rtol=1e-3). This file adapts that kernel to
-the ops-transformer binary delivery contract; the math, tile layout, UB
-address map and VF chains are unchanged:
+"""LRN kernel (PyPTO-Pro) on Ascend950.
 
   * y = x / (bias + alpha * sum_{j in win(c)} x_j^2)^beta with the clipped
     channel window win(c) = [max(0, c-r), min(C-1, c+r)] — TF/GEIR
@@ -31,7 +24,7 @@ address map and VF chains are unchanged:
     host does no view/reshape/cast.
   * Channel-window square-sum via whole-row-multiple vf.load_align offsets
     with dynamic loop bounds absorbed into an outer-scalar base
-    (sub-register lane shifts are forbidden — fault 507035).
+    (sub-register lane shifts are forbidden).
   * Tail handling: physical tiles stay legal ([c_ext,hw_tile] /
     [c_chunk,hw_tile] = [64..160,128] / [64,128] on a5 — c_ext shrinks with
     the RTier halo tier, 32B aligned); runtime
@@ -55,20 +48,15 @@ address map and VF chains are unchanged:
     were measured net-negative — up to +17% — because they interleave the
     wave's GM footprint); any blockDim is safe.
 
-Delivery-contract adaptations (mechanical, no math change):
-  * all scalar parameters moved into the LRNTiling tiling struct (n/c/hw/r
-    as int64 INDEX fields; bias/alpha/beta as FP32 fields — the original
-    kernel scalars were INT64 shape dims, an INT32 depth_radius and FP32
-    bias/alpha/beta, so the value domains are unchanged); the tile
-    geometry (hw_tile / c_chunk / halo tier) rides the TilingKey instead
+Kernel / host contract:
+  * all scalar parameters ride the LRNTiling tiling struct (n/c/hw/r as
+    int64 fields; bias/alpha/beta as FP32 fields); the tile geometry
+    (hw_tile / c_chunk / halo tier) rides the TilingKey instead
     (compile-time per instance; see LRNTilingKey);
-  * the GE task arg layout is <tensors> + <workspace> + <tiling>: the
-    unused GM workspace pointer stays as a positional placeholder between
-    the output and the tiling parameter so the trailing tiling pointer arg
-    stays aligned (same contract as lru_cache_v2 /
-    dense_lightning_indexer_softmax_lse_v2);
-  * the torch wrapper, precision gates and platform prints of the Stage-4
-    file are dropped (hosted by op_host / aclnn instead).
+  * the GE task arg layout is <tensors> + <workspace> + <tiling>: LRN has
+    no custom workspace, so the GM workspace pointer stays as a positional
+    placeholder between the output and the tiling parameter to keep the
+    trailing tiling pointer arg aligned.
 
 """
 
@@ -86,18 +74,17 @@ from pypto_pro.runtime.tilingkey import TilingKeyField
 # and the UB address map / load_align strides are baked from it, so the
 # tile values cannot ride TilingData (runtime) — they ride the
 # TilingKey: each key compiles a dedicated kernel instance with the
-# values folded to constants (docs tiling_result_transfer.md: "Tile模
-# 板、数据排布等有限的离散模式"). Shared contract with
-# op_host/lrn_tiling.cpp (LRN_HW_TILE / LRN_C_CHUNK / LRN_R_TIERS):
+# values folded to constants. Shared contract with
+# op_host/arch35/lrn_tiling.cpp (LRN_HW_TILE / LRN_C_CHUNK / LRN_R_TIERS):
 #
 #   * HwTile (candidates declared here, currently [128] for a5) — tile
 #     row width = fp16 lanes per VF register (256B / 2B). The kernel
-#     cannot query the vreg width itself, so
-#     the host carries the same literal (LRN_HW_TILE in
-#     op_host/lrn_tiling.cpp) — same-literal contract as CChunk; change
-#     BOTH sides together when porting to another platform. The
-#     packed-key membership validation (GET_TPL_TILING_KEY ->
-#     INVALID_TILING_KEY) fail-closes any one-sided drift.
+#     cannot query the vreg width itself, so the host carries the same
+#     literal (LRN_HW_TILE in op_host/arch35/lrn_tiling.cpp) —
+#     same-literal contract as CChunk; change BOTH sides together when
+#     porting to another platform. The packed-key membership validation
+#     (GET_TPL_TILING_KEY -> INVALID_TILING_KEY) fail-closes any one-sided
+#     drift.
 #   * CChunk (64) — output-channel rows per task, a scheduling choice:
 #     more (smaller) tasks split better across cores (multi-core first)
 #     rather than maximizing the UB held per task.
@@ -111,17 +98,8 @@ from pypto_pro.runtime.tilingkey import TilingKeyField
 # The kernel's task-grid arithmetic uses these constants directly (no
 # TilingData tile fields — single source via the key), and the VF chains
 # receive them as unannotated literal parameters folded per instance
-# (FA tilingkey sample's need_mask precedent: call-site literal args
-# trace to constants, so in-VF arithmetic like k * hw_tile lowers
-# identically to the former module-global form).
-#
-# Note: the kernel CANNOT query the vreg width itself — the PyPTO-Pro
-# platform surface (pypto_pro.runtime.platform -> pypto_impl bindings)
-# exposes only arch/core counts and on-chip buffer capacities
-# (GetMemoryLimitForArch), no register width (tilefwk AivCore holds
-# vector_reg_width_ but no pybind getter). Ops::Base::GetVRegSize() is
-# an op_host C++ API. The TilingKey is therefore the sanctioned channel
-# for the platform vreg width (docs tiling_result_transfer.md).
+# (call-site literal args trace to constants, so in-VF arithmetic like
+# k * hw_tile lowers identically to the former module-global form).
 # ================================================================
 
 
@@ -129,8 +107,7 @@ from pypto_pro.runtime.tilingkey import TilingKeyField
 # Task-decomposition modes (TilingKey TaskMode field values).
 #
 #   CHUNK (0)       — C > CChunk: one task per (image, c_chunk, hw_tile)
-#                    block with halo rows loaded around the chunk (the
-#                    original Stage-4 decomposition).
+#                    block with halo rows loaded around the chunk.
 #   BATCH (1)       — C <= CChunk: one task covers NB whole images
 #                    (NB = TilingData nb, host-picked, NB*C <= CChunk).
 #                    Consecutive images are adjacent row blocks in the
@@ -201,7 +178,7 @@ class LRNTilingKey:
 
 
 # ================================================================
-# VF register-domain compute chains (verbatim from the Stage-4 kernel)
+# VF register-domain compute chains
 # ================================================================
 @pl.vector_function
 def lrn_fp16_vf(x_tile, y32_tile, c_eff: pl.DT_INT64, g_rows: pl.DT_INT64,
@@ -214,37 +191,36 @@ def lrn_fp16_vf(x_tile, y32_tile, c_eff: pl.DT_INT64, g_rows: pl.DT_INT64,
         j_lo = max(0, off - i), j_hi = min(2r, g_rows + off - i - 1),
         u = i + j - off  (whole-row-multiple offset, u in [0, g_rows)).
     The window centre (GM row c0 + i) is tile row u_c = i + r - off; the
-    design freezes the "reload once outside the loop" variant (DESIGN.md §1
-    centre-row note) — same address, same data, simplest control flow.
+    centre row is reloaded once outside the window loop — same address,
+    same data, simplest control flow.
 
     hw_tile is an unannotated literal parameter (TilingKey constant folded
-    at the call site — the FA tilingkey sample's need_mask precedent), so
-    the addressing arithmetic below is compile-time per instance.
+    at the call site), so the addressing arithmetic below is compile-time
+    per instance.
     """
     # mask width follows the *source* dtype of each consuming instruction:
     # astype's preg is b16 (fp16 source reg); fp32-domain arithmetic and the
-    # INTLV store's preg are b32 (fp32 half regs). (MW-R02)
+    # INTLV store's preg are b32 (fp32 half regs).
     m16 = vf.create_mask(pattern=pl.MaskPattern.ALL, dtype=pl.DT_FP16)
     m32 = vf.create_mask(pattern=pl.MaskPattern.ALL, dtype=pl.DT_FP32)
     neg_beta = -beta
     two_r = 2 * r
     for i in pl.range(0, c_eff):
         # clipped window in tile-row space: u in [u_lo, u_hi], equivalent to
-        # j in [j_lo, j_hi] via u = i + j - off (DESIGN.md §1; the golden's
-        # clipped window term-by-term)
+        # j in [j_lo, j_hi] via u = i + j - off (the clipped window
+        # term-by-term)
         u_lo = pl.max(0, i - off)
         u_hi = pl.min(i + two_r - off, g_rows - 1)
         acc_e = vf.full(0.0, m32, dtype=pl.DT_FP32)
         acc_o = vf.full(0.0, m32, dtype=pl.DT_FP32)
         # The dynamic window start is absorbed into an OUTER-scalar base
-        # (base = u_lo * hw_tile, the layernorm sample's proven addressing
-        # form: load_align(in_tile, base + r * LANES) with r a zero-start
-        # inner loop variable). A dynamic inner-loop START miscompiles the
-        # in-loop load addressing (backend lowers vlds with a runtime loop
-        # base incorrectly — verified by an exact prefix-sum model), and an
-        # in-loop scalar vmuls operand is rejected ("must be hoisted"), so
-        # the constant-zero-start inner loop over k with an outer base is
-        # the only verified-correct form. Mathematically the window is
+        # (base = u_lo * hw_tile: load_align(in_tile, base + r * LANES)
+        # with r a zero-start inner loop variable). A dynamic inner-loop
+        # START miscompiles the in-loop load addressing (the backend lowers
+        # vlds with a runtime loop base incorrectly), and an in-loop scalar
+        # vmuls operand is rejected ("must be hoisted"), so the
+        # constant-zero-start inner loop over k with an outer base is
+        # the required form. Mathematically the window is
         # still the exact clipped [u_lo, u_hi] term-by-term (no differencing).
         base = u_lo * hw_tile
         wlen = u_hi - u_lo + 1
@@ -252,7 +228,7 @@ def lrn_fp16_vf(x_tile, y32_tile, c_eff: pl.DT_INT64, g_rows: pl.DT_INT64,
             reg16 = vf.load_align(x_tile, base + k * hw_tile)  # 128 fp16/row
             # widen BEFORE squaring (65504^2 overflows fp16); one astype call
             # yields only 64 fp32, so ZERO (even elems [2k]) + ONE (odd elems
-            # [2k+1]) together cover the full 128-fp16 register. (PR-R08/R09)
+            # [2k+1]) together cover the full 128-fp16 register.
             f_e = vf.astype(reg16, m16, dtype=pl.DT_FP32, layout=pl.CastLayout.ZERO)
             f_o = vf.astype(reg16, m16, dtype=pl.DT_FP32, layout=pl.CastLayout.ONE)
             # vf.* results must be bound to a variable before reuse (no
@@ -281,7 +257,7 @@ def lrn_fp16_vf(x_tile, y32_tile, c_eff: pl.DT_INT64, g_rows: pl.DT_INT64,
         y_e = vf.mul(x_e, pow_e, m32)
         y_o = vf.mul(x_o, pow_o, m32)
         # (even, odd) halves interleaved back into 128 contiguous fp32 — the
-        # exact inverse of the ZERO/ONE widen semantics. (PR-R10)
+        # exact inverse of the ZERO/ONE widen semantics.
         vf.store_align(y32_tile + i * hw_tile, y_e, y_o, m32,
                        dist=pl.StoreDist.INTLV_B32)
 
@@ -290,7 +266,7 @@ def lrn_fp16_vf(x_tile, y32_tile, c_eff: pl.DT_INT64, g_rows: pl.DT_INT64,
 def lrn_fp32_vf(x_tile, y32_tile, c_eff: pl.DT_INT64, g_rows: pl.DT_INT64,
                 off: pl.DT_INT64, r: pl.DT_INT64, hw_tile, n_q, lanes_f32,
                 alpha: pl.DT_FP32, bias: pl.DT_FP32, beta: pl.DT_FP32):
-    """fp32 combo VF chain — no astype, no INTLV, no pl.cast (DESIGN.md §1).
+    """fp32 combo VF chain — no astype, no INTLV, no pl.cast.
 
     hw_tile / n_q / lanes_f32 are unannotated literal parameters (TilingKey
     constants folded at the call site) — compile-time per instance.
@@ -336,9 +312,9 @@ def lrn_fp16_batch_vf(x_tile, y32_tile, imgs: pl.DT_INT64, c_dim: pl.DT_INT64,
     tile no longer carries halo rows). Window terms accumulate ascending —
     bit-exact vs the CHUNK path for C <= c_chunk.
 
-    Loop nest img -> c -> k (3 levels, same depth as the validated fp32
+    Loop nest img -> c -> k (3 levels, same depth as the fp32
     combo); the dynamic window start is absorbed into an outer-scalar base
-    (the same verified addressing form as lrn_fp16_vf).
+    (the same addressing form as lrn_fp16_vf).
     """
     m16 = vf.create_mask(pattern=pl.MaskPattern.ALL, dtype=pl.DT_FP16)
     m32 = vf.create_mask(pattern=pl.MaskPattern.ALL, dtype=pl.DT_FP32)
@@ -435,7 +411,7 @@ def lrn_fp32_batch_vf(x_tile, y_tile, imgs: pl.DT_INT64, c_dim: pl.DT_INT64,
     """fp32 BATCH combo: whole-image rows, interior windows (TaskMode=BATCH).
 
     The n_q column-block loop of the fp32 combo (hw_tile/lanes_f32 = 2 on
-    a5) is unrolled (q0/q1) so the loop nest stays at the validated 3
+    a5) is unrolled (q0/q1) so the loop nest stays at 3
     levels (img -> c -> k). Both column blocks of one window row are
     loaded back-to-back inside the same k iteration.
     """
@@ -568,7 +544,7 @@ def lrn(
                                            #   width keeps n_q = 2
                                            #   row pitch bytes: fp16 hw_tile*2, fp32 hw_tile*4 — 32B aligned
 
-    # ---- Tile declarations + UB(Vec) address tables (DESIGN.md §2/§3, outside the section) ----
+    # ---- Tile declarations + UB(Vec) address tables (outside the section) ----
     if io_dtype == pl.DT_FP16:
         # fp16 canonical combo: x16 rotating x2 + y32 resident x1 + y16 rotating x2
         #   x16_group [c_ext,128] FP16 x2 rotating
@@ -641,9 +617,7 @@ def lrn(
             # contiguous — per-core contiguous runs instead interleave the
             # wave (core c works on tasks cW..cW+W-1), which measured
             # NET-NEGATIVE (20/26 cases slower, up to +17%; only the
-            # fully-L2-resident shapes were neutral). The same interleave
-            # is what dense_lightning_indexer_softmax_lse_v2 uses
-            # (work_id = core_id + j * total_cores).
+            # fully-L2-resident shapes were neutral).
             for task_id in pl.range(core_id, total_tasks, num_cores):
                 # task grid unravel: n outer, c_blk middle, hw_blk innermost
                 # (GM access locality within one c block)
@@ -657,7 +631,7 @@ def lrn(
                 g_lo = pl.max(0, c0 - r)
                 g_hi = pl.min(c_dim, c0 + c_chunk + r)
                 g_rows = g_hi - g_lo
-                # per-task valid extents (all min/max clamps — TV-R01)
+                # per-task valid extents (all min/max clamps)
                 c_eff = pl.min(c_chunk, c_dim - c0)
                 hw_eff = pl.min(hw_tile, hw - hw_off)
                 off = g_lo - c0 + r

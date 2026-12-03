@@ -11,10 +11,8 @@
 /*!
  * \file lrn_tiling.cpp
  * \brief LRN host tiling: shape/attr validation, blockDim (pure-vector
- *        grid-stride launch = min(aivNum, total_tasks), the Stage-4 kernel's
- *        launch geometry), tiling data fill, tiling key and the system
- *        workspace sizing. Mirrors the validated PyPTO-Pro Stage-4 launch
- *        config (custom/LRN/test_LRN.py).
+ *        grid-stride launch = min(aivNum, total_tasks)), tiling data fill,
+ *        tiling key and the system workspace sizing.
  */
 
 #include <algorithm>
@@ -25,6 +23,9 @@
 #include "log/log.h"
 #include "op_host/tiling_util.h"
 #include "op_common/op_host/util/math_util.h"
+// PyPTO 生成的头文件（顺序：tilingkey在前，tiling在后），路径由 pypto_include_tiling_gen() 注入
+#include "LRNTilingKey_tilingkey.h"
+#include "LRNTiling_tiling.h"
 
 using namespace ge;
 
@@ -66,7 +67,7 @@ constexpr uint32_t LRN_IDX_OF_X = 0;
 // Element widths of the two dtype specializations (bytes).
 constexpr int64_t LRN_FP16_BYTES_PER_ELEM = 2;
 constexpr int64_t LRN_FP32_BYTES_PER_ELEM = 4;
-// UB span factors per dtype combo (DESIGN.md §3 layouts):
+// UB span factors per dtype combo:
 //   fp32 combo: x32 rotating x2 + y32 rotating x2, all 4 B/elem;
 //   fp16 combo: x16 rotating x2 + y16 rotating x2 at 2 B/elem plus one
 //               resident y32 staging slot at 4 B/elem.
@@ -199,10 +200,7 @@ static ge::graphStatus LRNTilingFunc(gert::TilingContext *context)
     // c_ext = cChunk + 2*tier into its tile shapes and UB address map, so
     // the check below (the exact span of that instance's address table for
     // the active dtype) is necessary AND sufficient — same-source
-    // same-tier as the baked map. This resolves the former packed-model
-    // gap (dev log Q14: the old actual-r check modeled shrunk slots while
-    // the baked map reserved the worst-case halo, so it was
-    // necessary-only).
+    // same-tier as the baked map.
     //   fp32 combo span = (2*c_ext + 2*c_chunk) * hw_tile * 4
     //   fp16 combo span = (2*c_ext*2 + 1*c_chunk*4 + 2*c_chunk*2) * hw_tile
     // On a5 the worst tier (48) spans 229376B (fp32) / 147456B (fp16)
@@ -241,7 +239,7 @@ static ge::graphStatus LRNTilingFunc(gert::TilingContext *context)
                         static_cast<unsigned long>(ubSize)),
                 return ge::GRAPH_FAILED);
 
-    // ---- tiling data (LRNTiling comes from the pypto kernel via force-include) ----
+    // ---- tiling data (LRNTiling comes from the pypto kernel via LRNTiling_tiling.h) ----
     // nb (images per task, BATCH modes): cap NB*C <= cChunk (tile rows) and
     // keep ~aivNum tasks in flight for load balance — with plenty of tasks
     // (large N or large HW) the cap binds and per-task overhead amortizes

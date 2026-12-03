@@ -25,8 +25,8 @@
 namespace optiling {
 
 // Layout-identical twin of the PyPTO dataclass LRNTiling
-// (op_kernel/lrn.py); the pypto-generated struct itself is
-// force-included into the tiling sources at build time. The tile
+// (op_kernel/lrn.py); the pypto-generated struct itself is included
+// explicitly by lrn_tiling.cpp (LRNTiling_tiling.h). The tile
 // geometry (hw_tile / c_chunk / halo tier / task mode) rides the
 // TilingKey (LRNTilingKey in op_kernel/lrn.py) instead of TilingData;
 // nb (images per task, BATCH modes only) is task-grid arithmetic, the

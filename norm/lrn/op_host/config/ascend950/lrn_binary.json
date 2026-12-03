@@ -33,27 +33,27 @@
         {
           "name": "depth_radius",
           "dtype": "int",
-          "value": 0
+          "value": null
         },
         {
           "name": "bias",
           "dtype": "float",
-          "value": 0.0
+          "value": null
         },
         {
           "name": "alpha",
           "dtype": "float",
-          "value": 0.0
+          "value": null
         },
         {
           "name": "beta",
           "dtype": "float",
-          "value": 0.0
+          "value": null
         },
         {
           "name": "norm_region",
           "dtype": "str",
-          "value": ""
+          "value": null
         }
       ]
     },
@@ -89,27 +89,27 @@
         {
           "name": "depth_radius",
           "dtype": "int",
-          "value": 0
+          "value": null
         },
         {
           "name": "bias",
           "dtype": "float",
-          "value": 0.0
+          "value": null
         },
         {
           "name": "alpha",
           "dtype": "float",
-          "value": 0.0
+          "value": null
         },
         {
           "name": "beta",
           "dtype": "float",
-          "value": 0.0
+          "value": null
         },
         {
           "name": "norm_region",
           "dtype": "str",
-          "value": ""
+          "value": null
         }
       ]
     }

@@ -14,11 +14,9 @@
 Kernel/GEIR（LRNKernelSpec）的 golden 收到 numpy.ndarray，转 tf tensor、做 NCHW→NHWC 布局
 转置后调 tf.nn.local_response_normalization（即 tf.raw_ops.LRN），结果 NHWC→NCHW 转回并转回
 numpy；third_party 的 tf vendor 收到 tf.Tensor（框架按 vendor 自动转换），走同一计算核心。
-E2E/TF（TfLrnSpec，由 golden_tf.py 整合而来）按 api_name 查找（先例：ScatterNdSub / MaxPoolExt2
-golden.py 的 "tf.tensor_scatter_nd_sub" / "tf.nn.max_pool2d" 注册）：TF 通路用例
-（03_lrn_blackbox_500_tse_tf.csv）生成时已逐条做 (N,C,H,W)→(N,H,W,C) 转置，golden 收到的
-张量本身即 channels-last，直接调 TF LRN、不做任何转置——对同一份数据与 LRNKernelSpec 的
-NCHW 往返结果逐位一致（已实测 bit-exact）。tf.nn.lrn 与 tf.nn.local_response_normalization
+E2E/TF（TfLrnSpec）按 api_name 查找：TF 通路用例生成时已逐条做 (N,C,H,W)→(N,H,W,C) 转置，
+golden 收到的张量本身即 channels-last，直接调 TF LRN、不做任何转置——对同一份数据与
+LRNKernelSpec 的 NCHW 往返结果逐位一致。tf.nn.lrn 与 tf.nn.local_response_normalization
 为同一函数对象、tf.raw_ops.LRN 签名相同，三个 api_name 共用 TfLrnSpec；其形参名与顺序严格
 对齐 tf.nn.lrn 签名（input 在前、name 由框架按位置传入需显式接收）。
 
@@ -30,7 +28,7 @@ NCHW 往返结果逐位一致（已实测 bit-exact）。tf.nn.lrn 与 tf.nn.loc
   - alpha 不除窗口宽（TF/GEIR 语义）。注意 PyTorch F.local_response_norm 会把 alpha 除以
     窗口宽（size 归一），语义不同，故不选 PyTorch 作为三方标杆；
   - norm_region 固定为 "ACROSS_CHANNELS"（本算子唯一取值），与 TF LRN 的跨通道归一化一致，
-    不作为参数传入（黑盒用例 attributes 也仅含 4 个数值属性）。
+    不作为参数传入（用例 attributes 仅含 4 个数值属性）。
 
 布局适配说明：
   - 本算子输入/输出为 4-D NCHW（C 在第 1 维）；TF LRN 要求 NHWC 布局（C 在最后一维）；
@@ -48,8 +46,8 @@ NCHW 往返结果逐位一致（已实测 bit-exact）。tf.nn.lrn 与 tf.nn.loc
 dtype / 值域说明：
   - fp32 输入：TF 以 float 全链计算；
   - fp16 输入：TF 以 half 计算中间量（sqr_sum / norm / pow 均在 half 域），当 |x| > 255 时
-    x² 即溢出 half 上限 65504。黑盒用例生成侧已保证 fp16 用例的取值范围与 (r, C) 组合
-    不触发该溢出：(-10000,10000) 仅用于 fp32 用例；(-100,100) 用于 fp16 用例时要求
+    x² 即溢出 half 上限 65504。fp16 用例的取值范围需与 (r, C) 组合配合以避免该溢出：
+    (-10000,10000) 仅用于 fp32 用例；(-100,100) 用于 fp16 用例时要求
     有效窗口宽 min(2r+1, C) ≤ 6（使 Σx² < 65504）；空 tensor（shape 含 0 维）TF LRN
     原生支持，无需特判。
 """
@@ -116,7 +114,7 @@ class LRNKernelSpec:
     def golden(x, *, depth_radius=5, bias=1.0, alpha=1.0, beta=0.5, **kwargs):
         """Golden function for lrn (Kernel/GEIR path).
 
-        参数名和顺序遵循 ops-transformer lrn_def.cpp（不含 Output）：
+        参数名和顺序遵循 lrn_def.cpp（不含 Output）：
           Input: x (REQUIRED, 4-D NCHW, fp16/fp32)
           Attr:  depth_radius (OPTIONAL Int, 默认 5, 取值域 [0,48]),
                  bias (OPTIONAL Float, 默认 1.0, >0),
@@ -167,10 +165,6 @@ class LRNKernelSpec:
         "float32": {"standard": "cross_check", "level": "L1"},
         "float16": {"standard": "cross_check", "level": "L1"},
     }
-    # tolerance = {
-    #     "float32": {"standard": "stat_rel_err"},
-    #     "float16": {"standard": "stat_rel_err"},
-    # }
 
 
 def _tf_lrn_nhwc(x_t, depth_radius, bias, alpha, beta):
@@ -239,7 +233,3 @@ class TfLrnSpec:
         "float32": {"standard": "cross_check", "level": "L1"},
         "float16": {"standard": "cross_check", "level": "L1"},
     }
-    # tolerance = {
-    #     "float32": {"standard": "stat_rel_err"},
-    #     "float16": {"standard": "stat_rel_err"},
-    # }

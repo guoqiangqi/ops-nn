@@ -26,11 +26,13 @@ public:
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_NCHW, ge::FORMAT_NCHW})
+            .UnknownShapeFormat({ge::FORMAT_NCHW, ge::FORMAT_NCHW})
             .AutoContiguous();
         this->Output("y")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_NCHW, ge::FORMAT_NCHW});
+            .Format({ge::FORMAT_NCHW, ge::FORMAT_NCHW})
+            .UnknownShapeFormat({ge::FORMAT_NCHW, ge::FORMAT_NCHW});
         // Attr order is fixed — the host tiling reads by index
         // (0=depth_radius, 1=bias, 2=alpha, 3=beta, 4=norm_region).
         this->Attr("depth_radius").AttrType(OPTIONAL).Int(5);

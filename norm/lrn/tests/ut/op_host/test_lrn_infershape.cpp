@@ -12,7 +12,7 @@
 #include <string>
 #include <gtest/gtest.h>
 #include "infer_shape_context_faker.h"
-#include "infer_shape_case_executor.h"
+#include "infershape_case_executor.h"
 
 using namespace std;
 
