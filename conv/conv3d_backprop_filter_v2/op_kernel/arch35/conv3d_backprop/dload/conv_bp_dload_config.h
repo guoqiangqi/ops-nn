@@ -42,6 +42,9 @@ struct DLoadTiling {
 struct DLoadConfig {
     ShapeAttribute shape;
     DLoadTiling tiling;
+    // batch 窗口 [batchStart, batchStart + batchCnt)
+    uint32_t batchStart = 0;
+    uint32_t batchCnt = 0;
 };
 
 } // namespace BpDLoad

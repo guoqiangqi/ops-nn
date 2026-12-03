@@ -31,6 +31,7 @@ using namespace std;
 using namespace ge;
 
 namespace {
+constexpr uint64_t CLOSE_DLOAD_EXPECT_TILINGKEY = 8888U;
 struct Conv3DBpFilterV2CovParam {
     string case_name;
     string dtype; // "float16"/"bfloat16"/"float32"/"hifloat8"
@@ -56,6 +57,8 @@ struct Conv3DBpFilterV2CovParam {
     bool tiling_result;
     std::vector<int64_t> output_padding{0, 0, 0, 0, 0};
     string soc_version = "3510"; // "3510" for 950, "9201" for 960
+    // DLoad 分派断言
+    uint64_t dload_expect_tilingKey = CLOSE_DLOAD_EXPECT_TILINGKEY;
 };
 
 const string DW_COV_CI_950 = R"({"_pattern": "Conv3d_backprop_filter_v2", "tiling_type": "binary",
@@ -114,7 +117,7 @@ static void TestOneFilterCovCase(const Conv3DBpFilterV2CovParam& param)
     platform_info.Init();
     Ops::NN::Conv::Conv3DBackpropV2CompileInfo compile_info;
     const string& compile_info_str = param.soc_version == "9201" || param.soc_version == "9202" ? DW_COV_CI_960 :
-                                                                                                  DW_COV_CI_950;
+                                                                                           DW_COV_CI_950;
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
                              .Inputs(
@@ -187,6 +190,10 @@ static void TestOneFilterCovCase(const Conv3DBpFilterV2CovParam& param)
     auto tiling_key = tiling_context->GetOutputPointer<uint64_t>(0);
     auto block_dim = tiling_context->GetOutputPointer<uint32_t>(1);
     std::cout << ">>>>>tilingKey=" << *tiling_key << " blockDim=" << *block_dim << std::endl;
+    // TODO Dload 补齐对 Expect TilingKey 的检查
+    if (param.dload_expect_tilingKey != CLOSE_DLOAD_EXPECT_TILINGKEY) {
+        
+    }
 }
 
 class Conv3DBpFilterV2CovSuite : public testing::TestWithParam<Conv3DBpFilterV2CovParam> {};
@@ -705,7 +712,7 @@ static Conv3DBpFilterV2CovParam dw_cov_cases[] = {
                              {0, 0, 1, 0, 0}},
 
     // ===== DLoad whitelist cases (float/hf32, kernel 3x3x3, stride/dilation 1, six pad values 1, groups 1) =====
-    // 960 (9201, coreNum=64): cout/cin=384/384, dhw=6^3, baseM=96 new branch
+    // 960 (9201, coreNum=64): 0020 totalCnt=96=64+32，尾轮 32 块恰 2 核均分 → 尾轮切K（streamkType=1）
     Conv3DBpFilterV2CovParam{"cov_dload_960_384_384_d6_b8",
                              "float32",
                              {8, 384, 6, 6, 6},
@@ -730,7 +737,7 @@ static Conv3DBpFilterV2CovParam dw_cov_cases[] = {
                              true,
                              {0, 0, 0, 0, 0},
                              "9201"},
-    // 960 (9201, coreNum=64): cout/cin=384/768, dhw=6^3, baseM=96 new branch (192 blocks, 3 full rounds)
+    // 960 (9201, coreNum=64): 0021 totalCnt=192=3*64 整轮无尾 → 不切（streamkType=0）
     Conv3DBpFilterV2CovParam{"cov_dload_960_384_768_d6_b8",
                              "float32",
                              {8, 768, 6, 6, 6},
@@ -755,7 +762,7 @@ static Conv3DBpFilterV2CovParam dw_cov_cases[] = {
                              true,
                              {0, 0, 0, 0, 0},
                              "9201"},
-    // 960 (9201, coreNum=64): cout/cin=768/768, dhw=3^3, baseM=96 new branch
+    // 960 (9201, coreNum=64): 0023 totalCnt=384=6*64 整轮无尾 → 不切（streamkType=0）
     Conv3DBpFilterV2CovParam{"cov_dload_960_768_768_d3_b8",
                              "float32",
                              {8, 768, 3, 3, 3},
@@ -780,7 +787,7 @@ static Conv3DBpFilterV2CovParam dw_cov_cases[] = {
                              true,
                              {0, 0, 0, 0, 0},
                              "9201"},
-    // 950 (3510, coreNum=32): whitelist shape still uses baseM=128, covers the 950 operand of the ternary
+    // 950 (3510, coreNum=32): DLoad 不使能尾轮切K，baseM 保持 128（streamkType=0）
     Conv3DBpFilterV2CovParam{"cov_dload_950_384_384_d6_b8",
                              "float32",
                              {8, 384, 6, 6, 6},
@@ -805,6 +812,32 @@ static Conv3DBpFilterV2CovParam dw_cov_cases[] = {
                              true,
                              {0, 0, 0, 0, 0},
                              "3510"},
+    // 960 (9201, coreNum=64): 0041（batch=4）totalCnt=96=64+32，尾轮 2 核均分、batch 等份
+    // 2+2 → 尾轮切K（streamkType=1，覆盖 batch=4 偶数等份路径）
+    Conv3DBpFilterV2CovParam{"cov_dload_0041_streamk",
+                             "float32",
+                             {4, 384, 6, 6, 6},
+                             {4, 384, 6, 6, 6},
+                             {384, 384, 3, 3, 3},
+                             {384, 384, 3, 3, 3},
+                             {4, 384, 6, 6, 6},
+                             {4, 384, 6, 6, 6},
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             {1, 1, 1, 1, 1},
+                             {1, 1, 1, 1, 1, 1},
+                             {1, 1, 1, 1, 1},
+                             1,
+                             "NCDHW",
+                             "",
+                             true,
+                             true,
+                             {0, 0, 0, 0, 0},
+                             "9201"},
 };
 
 INSTANTIATE_TEST_SUITE_P(Conv3DBpFilterV2Cov, Conv3DBpFilterV2CovSuite, testing::ValuesIn(dw_cov_cases));
