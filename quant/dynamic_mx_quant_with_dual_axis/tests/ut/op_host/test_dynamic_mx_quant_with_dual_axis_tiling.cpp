@@ -344,6 +344,76 @@ TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_From_Bf16)
                     dstDtype, scaleAlg, expectTilingData);
 }
 
+TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_From_Fp32)
+{
+    gert::StorageShape shape = {{128, 256}, {128, 256}};
+    gert::StorageShape scale1Shape = {{128, 4, 2}, {128, 4, 2}};
+    gert::StorageShape scale2Shape = {{2, 256, 2}, {2, 256, 2}};
+    string roundMode = "rint";
+    int64_t dstDtype = 35;
+    int64_t scaleAlg = 0;
+    string expectTilingData = "64 2 4 35 0 32 1 128 256 256 64 0 64 256 2 1 1 0 2 0 0 0 2 8 4 0.000000 0.166667 ";
+
+    ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E8M0, shape, scale1Shape, scale2Shape, roundMode,
+                    dstDtype, scaleAlg, expectTilingData);
+}
+
+TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_Fp32_To_Fp4_E2M1_Alg0)
+{
+    gert::StorageShape shape = {{128, 256}, {128, 256}};
+    gert::StorageShape scale1Shape = {{128, 4, 2}, {128, 4, 2}};
+    gert::StorageShape scale2Shape = {{2, 256, 2}, {2, 256, 2}};
+    string roundMode = "rint";
+    int64_t dstDtype = 40;
+    int64_t scaleAlg = 0;
+    string expectTilingData = "64 2 4 40 0 32 1 128 256 256 64 0 64 256 2 1 1 0 2 0 0 0 2 8 4 0.000000 0.166667 ";
+
+    ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT4_E2M1, ge::DT_FLOAT8_E8M0, shape, scale1Shape, scale2Shape, roundMode,
+                    dstDtype, scaleAlg, expectTilingData);
+}
+
+TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_Fp32_To_Fp4_E2M1_Alg2_Default)
+{
+    gert::StorageShape shape = {{128, 256}, {128, 256}};
+    gert::StorageShape scale1Shape = {{128, 4, 2}, {128, 4, 2}};
+    gert::StorageShape scale2Shape = {{2, 256, 2}, {2, 256, 2}};
+    string roundMode = "rint";
+    int64_t dstDtype = 40;
+    int64_t scaleAlg = 2;
+    string expectTilingData = "64 2 4 40 2 32 1 128 256 256 64 0 64 256 2 1 1 0 2 0 0 0 2 8 4 0.000000 0.166667 ";
+
+    ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT4_E2M1, ge::DT_FLOAT8_E8M0, shape, scale1Shape, scale2Shape, roundMode,
+                    dstDtype, scaleAlg, expectTilingData);
+}
+
+TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_Fp32_To_Fp4_E2M1_Alg2_DstMax7)
+{
+    gert::StorageShape shape = {{128, 256}, {128, 256}};
+    gert::StorageShape scale1Shape = {{128, 4, 2}, {128, 4, 2}};
+    gert::StorageShape scale2Shape = {{2, 256, 2}, {2, 256, 2}};
+    string roundMode = "rint";
+    int64_t dstDtype = 40;
+    int64_t scaleAlg = 2;
+    string expectTilingData = "64 2 4 40 2 32 1 128 256 256 64 0 64 256 2 1 1 0 2 0 0 0 2 8 4 7.000000 0.142857 ";
+
+    ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT4_E2M1, ge::DT_FLOAT8_E8M0, shape, scale1Shape, scale2Shape, roundMode,
+                    dstDtype, scaleAlg, expectTilingData, 7.0f);
+}
+
+TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_Fp32_To_Fp4_E1M2_Alg0)
+{
+    gert::StorageShape shape = {{128, 256}, {128, 256}};
+    gert::StorageShape scale1Shape = {{128, 4, 2}, {128, 4, 2}};
+    gert::StorageShape scale2Shape = {{2, 256, 2}, {2, 256, 2}};
+    string roundMode = "rint";
+    int64_t dstDtype = 41;
+    int64_t scaleAlg = 0;
+    string expectTilingData = "64 2 4 41 0 32 1 128 256 256 64 0 64 256 2 1 1 0 2 0 0 0 2 8 4 0.000000 0.166667 ";
+
+    ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E8M0, shape, scale1Shape, scale2Shape, roundMode,
+                    dstDtype, scaleAlg, expectTilingData);
+}
+
 TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_dstDtype_yDtype_not_corresponded)
 {
     gert::StorageShape shape = {{128, 256}, {128, 256}};
@@ -379,7 +449,7 @@ TEST_F(DynamicMxQuantWithDualAxisTiling, DynamicMxQuantWithDualAxis_xDtype_faile
     int64_t dstDtype = 35;
     int64_t scaleAlg = 0;
 
-    ExecuteTestCaseFailed(ge::DT_FLOAT, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E8M0, shape, scale1Shape, scale2Shape,
+    ExecuteTestCaseFailed(ge::DT_INT8, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E8M0, shape, scale1Shape, scale2Shape,
                           roundMode, dstDtype, scaleAlg);
 }
 

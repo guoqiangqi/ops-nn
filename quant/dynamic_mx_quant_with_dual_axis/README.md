@@ -92,7 +92,7 @@
       <td>x</td>
       <td>输入</td>
       <td>待量化数据，对应公式中V<sub>i</sub>和d<sub>i</sub>。<br>目的类型为FLOAT4_E2M1、FLOAT4_E1M2时，x的最后一维必须是偶数。</td>
-      <td>FLOAT16、BFLOAT16</td>
+      <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -156,6 +156,7 @@
 
 ## 约束说明
 
+ - 当输入x的数据类型为FLOAT32时：目的类型支持FLOAT8_E4M3FN/FLOAT8_E5M2/FLOAT4_E2M1/FLOAT4_E1M2；scale_alg按数据类型取合法值（FP8支持0/1，FLOAT4_E2M1支持0/2，FLOAT4_E1M2仅0），均为真fp32实现；其中scale_alg=2时块缩放因子按FP32精度计算。
  - 关于x、mxscale1、mxscale2的shape约束说明如下：
     - x的维度应该大于等于2。
     - rank(mxscale1) = rank(x) + 1。

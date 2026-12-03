@@ -149,7 +149,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxis(
       <td>Input</td>
       <td>Represents the input x, corresponding to V<sub>i</sub> in the formula.</td>
       <td><ul><li>If the destination type is FLOAT4_E2M1 or FLOAT4_E1M2, the last dimension of x must be an even number.</li></ul></td>
-      <td>FLOAT16, BFLOAT16</td>
+      <td>FLOAT16, BFLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>2-7</td>
       <td>√</td>
@@ -332,6 +332,8 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxis(
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
 ## Constraints
+
+ - When x is of type FLOAT32: the destination types support FLOAT8_E4M3FN/FLOAT8_E5M2/FLOAT4_E2M1/FLOAT4_E1M2; scaleAlg follows the valid values of the destination dtype (FP8 supports 0/1, FLOAT4_E2M1 and FLOAT4_E1M2 only support 0), all true fp32.
 
  - The shape constraints for x, mxscale1Out, and mxscale2Out are as follows:
     - rank(mxscale1Out) = rank(x) + 1.

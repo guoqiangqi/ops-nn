@@ -48,13 +48,15 @@ constexpr int64_t BLOCK_PER_GROUP = 2;
 constexpr int64_t UINT16_BYTES_SIZE = 2;
 constexpr int64_t UINT8_BYTES_SIZE = 1;
 constexpr int64_t BYTES_OF_INPUT_TYPE = 2;
+constexpr int64_t BYTES_OF_INPUT_TYPE_FP32 = 4;
 constexpr int64_t MAX_BYTES_OF_OUTPUT_TYPE = 1;
 
 constexpr int64_t RESERVED_UB_SIZE = 1024;
 constexpr float FP4E2M1_MAX = 6.0;
 
-const std::set<ge::DataType> INPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16};
+const std::set<ge::DataType> INPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
 const std::set<ge::DataType> INPUT_FP16_DTYPE_SET = {ge::DT_FLOAT16};
+const std::set<ge::DataType> INPUT_FP32_DTYPE_SET = {ge::DT_FLOAT};
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_SET = {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E4M3FN,
                                                     ge::DT_FLOAT8_E5M2};
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP4_SET = {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2};
@@ -180,7 +182,7 @@ ge::graphStatus DynamicMxQuantWithDualAxisTiling::CheckDtype() const
     auto xDtype = inputXPtr->GetDataType();
     OP_CHECK_IF(INPUT_SUPPORT_DTYPE_SET.count(xDtype) == 0,
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xDtype),
-                                                      "The dtype of x must be DT_FLOAT16 or DT_BF16"),
+                                                      "The dtype of x must be DT_FLOAT16, DT_BF16 or DT_FLOAT"),
                 return ge::GRAPH_FAILED);
 
     auto outputYPtr = context_->GetOutputDesc(INDEX_OUTPUT_Y1);
@@ -321,9 +323,9 @@ ge::graphStatus DynamicMxQuantWithDualAxisTiling::MergeAxis()
 }
 
 // 切块
-void DynamicMxQuantWithDualAxisTiling::SplitCore(int64_t blockW, int64_t blockSize)
+ge::graphStatus DynamicMxQuantWithDualAxisTiling::SplitCore(int64_t blockW, int64_t blockSize)
 {
-    uint64_t xUbSize = blockSize * BLOCK_PER_GROUP * blockW * BYTES_OF_INPUT_TYPE;
+    uint64_t xUbSize = blockSize * BLOCK_PER_GROUP * blockW * tilingParams.bytesOfInputType;
     uint64_t y1UbSize = blockSize * BLOCK_PER_GROUP * blockW * MAX_BYTES_OF_OUTPUT_TYPE;
     uint64_t y2UbSize = blockSize * BLOCK_PER_GROUP * blockW * MAX_BYTES_OF_OUTPUT_TYPE;
     uint64_t scale2Tmp = BLOCK_PER_GROUP * blockW * BYTES_OF_INPUT_TYPE;
@@ -333,23 +335,35 @@ void DynamicMxQuantWithDualAxisTiling::SplitCore(int64_t blockW, int64_t blockSi
     uint64_t scale1UbSize = blockSize * BLOCK_PER_GROUP *
                             Ops::Base::CeilAlign(Ops::Base::CeilDiv(blockW, blockSize), blockSize) * UINT8_BYTES_SIZE;
     uint64_t tmpscale2UbSize = scale2Tmp;
-    tilingParams.groupPerUb = (tilingParams.ubSize - RESERVED_UB_SIZE) / N_BUFFER /
-                              (xUbSize + y1UbSize + y2UbSize + scale2Tmp + scale1Tmp + scale2UbSize + scale1UbSize +
-                               tmpscale2UbSize);
+    uint64_t ubPerGroup = xUbSize + y1UbSize + y2UbSize + scale2Tmp + scale1Tmp + scale2UbSize + scale1UbSize +
+                          tmpscale2UbSize;
+    OP_CHECK_IF(
+        (tilingParams.ubSize - RESERVED_UB_SIZE) / N_BUFFER < ubPerGroup,
+        OP_LOGE(context_->GetNodeName(), "ub not enough, need %ld bytes per group.", static_cast<int64_t>(ubPerGroup)),
+        return ge::GRAPH_FAILED);
+    tilingParams.groupPerUb = (tilingParams.ubSize - RESERVED_UB_SIZE) / N_BUFFER / ubPerGroup;
 
     tilingParams.splitBlockH = BLOCK_PER_GROUP * blockSize * tilingParams.groupPerUb;
     tilingParams.dimNeg2SplitBlockNum = Ops::Base::CeilDiv(tilingParams.dimNeg2, tilingParams.splitBlockH);
     tilingParams.dimNeg1BlockNum = Ops::Base::CeilDiv(tilingParams.dimNeg1, blockW);
     tilingParams.totalTaskNum = tilingParams.dim0 * tilingParams.dimNeg2SplitBlockNum * tilingParams.dimNeg1BlockNum;
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus DynamicMxQuantWithDualAxisTiling::SetTilingParams()
 {
     MergeAxis();
 
+    // 输入元素字节数：fp32 为 4（直接存放在 float 中转 buffer），fp16/bf16 为 2
+    auto inputXPtr = context_->GetInputDesc(INDEX_INPUT_X);
+    auto xDtype = (inputXPtr != nullptr) ? inputXPtr->GetDataType() : ge::DT_BF16;
+    tilingParams.bytesOfInputType = (INPUT_FP32_DTYPE_SET.count(xDtype) != 0) ? BYTES_OF_INPUT_TYPE_FP32 :
+                                                                                BYTES_OF_INPUT_TYPE;
+
     tilingParams.blockSize = BLOCK_SIZE;
     tilingParams.blockW = DIGIT_256;
-    SplitCore(tilingParams.blockW, tilingParams.blockSize);
+    OP_CHECK_IF(SplitCore(tilingParams.blockW, tilingParams.blockSize) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context_->GetNodeName(), "SplitCore failed."), return ge::GRAPH_FAILED);
     tilingParams.dimNeg2Tail = tilingParams.dimNeg2 % tilingParams.splitBlockH == 0 ?
                                    tilingParams.splitBlockH :
                                    tilingParams.dimNeg2 % tilingParams.splitBlockH;

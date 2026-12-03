@@ -150,6 +150,15 @@ def _mx_calculate_share_exp(fp_array, scale_axis, mx_ele_dtype):
     max_norm = _get_dtype_range(mx_ele_dtype)[1]
     ele_emax = int(np.log2(max_norm))
     fp_abs_max = np.max(np.abs(fp_array), axis=scale_axis, keepdims=True)
+    if fp_array.dtype.name == "float32":
+        # fp32 输入：逐位提取指数，避免 log2 在 2 的幂附近的舍入误差；inf/nan 块与 fp16/bf16 路径一致取 NaN scale
+        bits = np.ascontiguousarray(fp_abs_max, dtype=np.float32).view(np.uint32)
+        e = (bits >> np.uint32(23)).astype(np.int32)
+        res = np.where(
+            e == 255, np.float32("inf"), np.where(e == 0, -127, e - 127)
+        ).astype(np.float32) - np.float32(ele_emax)
+        res[np.asarray(fp_abs_max) == 0] = -float("inf")
+        return res
     res = (
         np.floor(
             np.log2(fp_abs_max.astype(np.float32) + FP32_MIN_NORMAL * (fp_abs_max == 0))
@@ -279,6 +288,26 @@ def _interleave(tensor, axis, n_group=2):
     return transposed
 
 
+def _mx_calculate_share_exp_ddr_fp32(
+    fp_array, scale_axis, mx_ele_dtype, dst_type_max=0.0
+):
+    """scale_alg=2 (DynamicDtypeRange) fp32 输入：与 kernel ComputeScaleDynamicCustomFp32 一致。
+    S = amax * (1/dstTypeMax)，指数条件进位（仅正规数 man>0 进位，不处理次正规）。"""
+    fp_abs_max = np.max(np.abs(fp_array), axis=scale_axis, keepdims=True).astype(
+        np.float32
+    )
+    dtm = np.float32(6.0) if float(dst_type_max) == 0.0 else np.float32(dst_type_max)
+    inv = np.float32(np.float32(1.0) / dtm)
+    s_val = (fp_abs_max * inv).astype(np.float32)
+    bits = np.ascontiguousarray(s_val, dtype=np.float32).view(np.uint32)
+    exp = (bits >> np.uint32(23)).astype(np.int32)
+    man = bits & np.uint32(0x007FFFFF)
+    cond = ((exp > 0) & (exp < 254) & (man > 0)).astype(np.int32)
+    res = (exp + cond - 127).astype(np.float32)
+    res[np.asarray(fp_abs_max) == 0] = -float("inf")
+    return res
+
+
 def _mx_quantize(
     fp_array,
     mx_ele_dtype="float4_e2m1",
@@ -286,11 +315,15 @@ def _mx_quantize(
     block_size=32,
     round_mode="rint",
     scale_alg=0,
+    dst_type_max=0.0,
 ):
     if not isinstance(fp_array, np.ndarray):
         raise RuntimeError(
             f"Input tensor to be quantized should be numpy array. But got {type(fp_array)}"
         )
+    if fp_array.dtype.name == "float64":
+        # ttk --golden-mode Promote 会把 fp32 抬成 float64，这里降回 float32 按算子口径计算
+        fp_array = fp_array.astype("float32")
     if fp_array.dtype.name not in ("bfloat16", "float16", "float32"):
         raise RuntimeError(
             f"Dtype of input tensor to be quantized is not supported: {fp_array.dtype.name}"
@@ -309,7 +342,18 @@ def _mx_quantize(
         fp_array, axis, block_size
     )
     # get mx scale exponents
-    if scale_alg == 0 or (mx_ele_dtype in ("float4_e2m1", "float4_e1m2")):
+    if (
+        scale_alg == 2
+        and fp_array.dtype.name == "float32"
+        and mx_ele_dtype in ("float4_e2m1", "float4_e1m2")
+    ):
+        share_exp = _mx_calculate_share_exp_ddr_fp32(
+            fp_array,
+            scale_axis=axis + 1,
+            mx_ele_dtype=mx_ele_dtype,
+            dst_type_max=dst_type_max,
+        )
+    elif scale_alg == 0 or (mx_ele_dtype in ("float4_e2m1", "float4_e1m2")):
         share_exp = _mx_calculate_share_exp(
             fp_array, scale_axis=axis + 1, mx_ele_dtype=mx_ele_dtype
         )
@@ -379,6 +423,7 @@ def dynamic_mx_quant_with_dual_axis_golden(
         block_size=block_size,
         round_mode=round_mode,
         scale_alg=scale_alg,
+        dst_type_max=dst_type_max,
     )
     ret2 = _mx_quantize(
         x,
@@ -387,5 +432,6 @@ def dynamic_mx_quant_with_dual_axis_golden(
         block_size=block_size,
         round_mode=round_mode,
         scale_alg=scale_alg,
+        dst_type_max=dst_type_max,
     )
     return ret1[1], ret1[0], ret2[1], ret2[0]
