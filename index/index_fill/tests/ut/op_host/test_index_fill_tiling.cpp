@@ -10,6 +10,7 @@
 
 #include <iostream>
 #include <tuple>
+#include <utility>
 #include <vector>
 #include <gtest/gtest.h>
 #include "log/log.h"
@@ -405,6 +406,41 @@ INSTANTIATE_TEST_SUITE_P(ByteAndDouble, IndexFillByteWidthTiling,
                                                           ge::DT_INT64),
                                           testing::Values(ge::DT_INT32, ge::DT_INT64),
                                           testing::Values(32L, 64L, 16384L), testing::Values(1L, 2L, -1L)));
+
+TEST_F(IndexFillArch22Tiling, ChecksDimRangeAfterNormalization)
+{
+    gert::StorageShape xShape = {{2, 3, 4}, {2, 3, 4}};
+    gert::StorageShape indicesShape = {{1}, {1}};
+    gert::StorageShape valueShape = {{1}, {1}};
+    const std::pair<int64_t, ge::graphStatus> cases[] = {
+        {-4, ge::GRAPH_FAILED}, {-3, ge::GRAPH_SUCCESS}, {2, ge::GRAPH_SUCCESS}, {3, ge::GRAPH_FAILED}};
+    for (const auto& [dim, expected] : cases) {
+        SCOPED_TRACE(dim);
+        auto param = gert::TilingData::CreateCap(4096);
+        auto workspace = gert::ContinuousVector::Create<size_t>(1);
+        ASSERT_NE(param, nullptr);
+        ASSERT_NE(workspace, nullptr);
+        auto holder = gert::TilingContextFaker()
+                          .SetOpType("IndexFill")
+                          .NodeIoNum(3, 1)
+                          .IrInstanceNum({1, 1, 1})
+                          .InputShapes({&xShape, &indicesShape, &valueShape})
+                          .OutputShapes({&xShape})
+                          .CompileInfo(&compileInfo)
+                          .PlatformInfo(&platformInfo)
+                          .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeAttrs({{"dim", Ops::NN::AnyValue::CreateFrom<int64_t>(dim)}})
+                          .TilingData(param.get())
+                          .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()))
+                          .Build();
+        auto* context = holder.GetContext<gert::TilingContext>();
+        ASSERT_NE(context, nullptr);
+        EXPECT_EQ(tilingFunc(context), expected);
+    }
+}
 
 TEST_F(IndexFillArch22Tiling, RejectsMissingInputShape)
 {

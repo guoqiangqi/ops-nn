@@ -59,10 +59,10 @@ struct TilingDataStructIndexFill {
 class IndexFillTilingOp {
 public:
     explicit IndexFillTilingOp(gert::TilingContext* context_) : context(context_) {};
-    void Init();
+    void Init(int64_t axis);
 
 private:
-    void ComputeTilingKey();
+    void ComputeTilingKey(int64_t axis);
     void IndicesTaskTiling();
     void SetKernelTiling();
     void TilingDataPrint() const;
@@ -109,14 +109,11 @@ void IndexFillTilingOp::SetKernelTiling()
     context->GetRawTilingData()->SetDataSize(kernelTiling.GetDataSize());
 }
 
-void IndexFillTilingOp::ComputeTilingKey()
+void IndexFillTilingOp::ComputeTilingKey(int64_t axis)
 {
     const gert::StorageShape* xShape = context->GetInputShape(0);
     int64_t xDims = xShape->GetStorageShape().GetDimNum();
-    auto attrs = context->GetAttrs();
-    int64_t axis = *(attrs->GetAttrPointer<int64_t>(0));
     OP_LOGD(context->GetNodeName(), "axis: %d", static_cast<int32_t>(axis));
-    axis = axis >= 0 ? axis : axis + xDims;
     tilingData.N = xShape->GetStorageShape().GetDim(axis);
     if ((axis != xDims - 1) || (xDims == 1)) {
         // 非尾轴场景，x reshape为[P, N, Q]
@@ -196,21 +193,16 @@ void IndexFillTilingOp::IndicesTaskTiling()
     }
 }
 
-void IndexFillTilingOp::Init()
+void IndexFillTilingOp::Init(int64_t axis)
 {
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint32_t coreNum = ascendcPlatform.GetCoreNumAiv();
     tilingData.coreNum = coreNum;
-    ComputeTilingKey();
+    ComputeTilingKey(axis);
     IndicesTaskTiling();
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     tilingData.ubSize = ubSizePlatForm;
-    const gert::StorageShape* xShape = context->GetInputShape(0);
-    int64_t xDims = xShape->GetStorageShape().GetDimNum();
-    auto attrs = context->GetAttrs();
-    int64_t axis = *(attrs->GetAttrPointer<int64_t>(0));
-    axis = axis >= 0 ? axis : axis + xDims;
     // usrworkspacesize：标记Tensor+同步Tensor+复制Tensor
     size_t userWorkspaceSize = ((tilingData.N * SIZE_OF_HALF + tilingData.coreNum * sizeof(uint8_t) + ALIGNED_NUM - 1) /
                                 ALIGNED_NUM) *
@@ -249,6 +241,12 @@ static ge::graphStatus IndexFillTilingFunc(gert::TilingContext* context)
     const auto dtype = inputDesc->GetDataType();
     const int64_t rank = inputShape->GetStorageShape().GetDimNum();
     const int64_t axis = *axisPtr >= 0 ? *axisPtr : *axisPtr + rank;
+    if (axis < 0 || axis >= rank) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "dim", std::to_string(*axisPtr).c_str(),
+            "dim must be in [-rank, rank), where rank is the number of dimensions of x");
+        return ge::GRAPH_FAILED;
+    }
     const bool needsNonTailAxis = dtype == ge::DT_INT64 || dtype == ge::DT_BOOL || dtype == ge::DT_UINT8 ||
                                   dtype == ge::DT_INT8 || dtype == ge::DT_DOUBLE;
     if (needsNonTailAxis && rank > 1 && axis == rank - 1) {
@@ -258,7 +256,7 @@ static ge::graphStatus IndexFillTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     IndexFillTilingOp tilingOp(context);
-    tilingOp.Init();
+    tilingOp.Init(axis);
     OP_LOGD(context->GetNodeName(), "Tiling for IndexFill end.");
     return ge::GRAPH_SUCCESS;
 }
