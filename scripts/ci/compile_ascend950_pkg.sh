@@ -31,7 +31,12 @@ execute_run_file() {
         return 1
     fi
     chmod +x "${run_files[0]}"
-    cmd=""${run_files[0]}" --install-path="/tmp""
+    local install_tmp
+    install_tmp=$(mktemp -d "${TMPDIR:-/tmp}/cann-pkg-XXXXXX") || {
+        echo "create temporary install path failed"
+        return 1
+    }
+    cmd=""${run_files[0]}" --install-path="${install_tmp}""
     if [ $pkg_type == "builtin" ];then
         cmd+=" --full"
     else
@@ -39,9 +44,11 @@ execute_run_file() {
     fi
     echo $cmd
     if ! eval "$cmd"; then
+        rm -rf "${install_tmp}"
         echo "execute pkg error"
         exit 1
     fi
+    rm -rf "${install_tmp}"
 }
 
 is_in_array() {
