@@ -75,7 +75,7 @@ static void ExpectFirstError(const std::string& caseName, const std::string& exp
         << "[" << caseName << "] 不应产生内部兜底码（EZ + 9999），实际报文：" << msg;
 }
 
-// 下层透传路径：断言 ErrorManager 首错码来自下层（expectCode 为首个出现的错误码），且本层包装层日志文本
+// 下层透传路径：断言 ErrorManager 首错来自下层（expectCode 非空时须为首个出现的错误码），且本层包装层日志文本
 // （outerMessages）未出现在 ErrorManager 报文中，证明外层仅写 PLOG、未重复上报。
 static void ExpectLowerLayerFirstError(const std::string& caseName, const std::string& expectCode,
                                        const std::string& expectParam, const std::vector<std::string>& outerMessages)
@@ -86,8 +86,11 @@ static void ExpectLowerLayerFirstError(const std::string& caseName, const std::s
     std::cout << "[" << caseName << "] error msg: " << msg << std::endl;
     auto firstCode = msg.find("EZ");
     ASSERT_NE(firstCode, std::string::npos) << "[" << caseName << "] 报文中无错误码：" << msg;
-    EXPECT_EQ(msg.find(expectCode), firstCode)
-        << "[" << caseName << "] 期望首个错误码为 " << expectCode << "，实际报文：" << msg;
+    // expectCode 为空时不锁定下层具体码值（下层后续整改为正式码时用例不失效），仅校验首错来源与外层不重复上报
+    if (!expectCode.empty()) {
+        EXPECT_EQ(msg.find(expectCode), firstCode)
+            << "[" << caseName << "] 期望首个错误码为 " << expectCode << "，实际报文：" << msg;
+    }
     EXPECT_NE(msg.find(expectParam), std::string::npos)
         << "[" << caseName << "] 期望参数名 " << expectParam << "，实际报文：" << msg;
     for (const auto& outer : outerMessages) {
@@ -240,6 +243,7 @@ struct NegativeTilingCase {
     std::vector<int64_t> labelDims = {2048, 1, 48};
     std::vector<int64_t> outputDims = {2048, 1, 48};
     std::string reduction = "none";
+    bool setReduction = true; // false -> GetAttrPointer<char>(1) 返回空指针
     ge::DataType dtype = ge::DT_FLOAT;
     bool setCoreNum = true; // false -> 平台信息不含 CORE_NUM 且不设置 AICore 核数，使 opbase GetAivCoreNum 返回 0
     // 输入实例数：0 使 GetInputShape 按下标越界规则返回空指针（predict 为 0 时 label 也置 0，防止实例前移错位）
@@ -301,9 +305,13 @@ static void RunNegativeTilingCase(const NegativeTilingCase& tc)
     if (tc.inputInstanceNum[1] != 0) {
         faker.NodeInputTd(1, tc.dtype, ge::FORMAT_ND, ge::FORMAT_ND);
     }
-    faker.NodeOutputTd(0, tc.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeAttrs({{"sigma", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
-                    {"reduction", Ops::NN::AnyValue::CreateFrom<std::string>(tc.reduction)}});
+    faker.NodeOutputTd(0, tc.dtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs = {
+        {"sigma", Ops::NN::AnyValue::CreateFrom<float>(1.0f)}};
+    if (tc.setReduction) {
+        attrs.emplace_back("reduction", Ops::NN::AnyValue::CreateFrom<std::string>(tc.reduction));
+    }
+    faker.NodeAttrs(attrs);
     if (tc.setTilingData) {
         faker.TilingData(param.get());
     }
@@ -363,6 +371,18 @@ TEST_F(SmoothL1LossV2DavidTiling, smooth_l1_loss_v2_tiling_error_shape_mismatch)
     tc.expectCode = "EZ0010";
     tc.expectParam = "predict and label";
     tc.expectReason = "The shapes of input predict and input label must be the same";
+    RunNegativeTilingCase(tc);
+}
+
+// 错误路径：reduction 属性槽位为空上报 EZ0004（param_name=reduction），不再对空指针构造 std::string
+TEST_F(SmoothL1LossV2DavidTiling, smooth_l1_loss_v2_tiling_error_reduction_null)
+{
+    NegativeTilingCase tc;
+    tc.caseName = "reduction_null";
+    tc.setReduction = false;
+    tc.expectCode = "EZ0004";
+    tc.expectParam = "reduction";
+    tc.expectReason = "is required, but it is empty";
     RunNegativeTilingCase(tc);
 }
 
@@ -435,13 +455,12 @@ TEST_F(SmoothL1LossV2DavidTiling, smooth_l1_loss_v2_tiling_error_reduce_dim_over
 }
 
 // 下层透传：reduction=none 且输出 shape 与输入不一致时，opbase ElewiseBaseTiling::GetShapeInfo 先行上报
-// （opbase 当前为内部码，属 opbase 治理范围），本层 TilingEle/RunTiling 外层包装仅写 PLOG，不重复上报
+// （不锁定下层码值），本层 TilingEle/RunTiling 外层包装仅写 PLOG，不重复上报
 TEST_F(SmoothL1LossV2DavidTiling, smooth_l1_loss_v2_tiling_error_elewise_output_shape_mismatch)
 {
     NegativeTilingCase tc;
     tc.caseName = "elewise_output_shape_mismatch";
     tc.outputDims = {2048, 1, 47};
-    tc.expectCode = InnerFallbackCode();
     tc.expectParam = "Input[0] shape is not equal with output shape";
     tc.outerMessages = {"do tiling failed for fp32", "do tiling failed for elewise", "check shape failed"};
     RunNegativeTilingCase(tc);
@@ -485,14 +504,13 @@ TEST_F(SmoothL1LossV2DavidTiling, smooth_l1_loss_v2_tiling_error_reduce_mean_fp1
 }
 
 // 下层透传：reduction=none 且 fp16 输入、输出 shape 与输入不一致时，opbase ElewiseBaseTiling 先行上报，
-// 本层 TilingEle（fp16 分支）/RunTiling 外层包装仅写 PLOG
+// 本层 TilingEle（fp16 分支）/RunTiling 外层包装仅写 PLOG（不锁定下层码值）
 TEST_F(SmoothL1LossV2DavidTiling, smooth_l1_loss_v2_tiling_error_elewise_fp16_output_shape_mismatch)
 {
     NegativeTilingCase tc;
     tc.caseName = "elewise_fp16_output_shape_mismatch";
     tc.outputDims = {2048, 1, 47};
     tc.dtype = ge::DT_FLOAT16;
-    tc.expectCode = InnerFallbackCode();
     tc.expectParam = "Input[0] shape is not equal with output shape";
     tc.outerMessages = {"do tiling failed for fp16", "do tiling failed for elewise", "check shape failed"};
     RunNegativeTilingCase(tc);

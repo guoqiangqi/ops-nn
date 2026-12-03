@@ -26,10 +26,6 @@
 using namespace std;
 using namespace Ops::Base;
 
-namespace {
-const size_t INPUT_INDEX_SHAPE = 1;
-const size_t NEGTIVE_CONST_ONE = -1;
-} // namespace
 namespace optiling {
 static const uint32_t REDUCTION_MEAN = 2;
 static const float NEGTIVE_CONST_HALF = -0.5;
@@ -169,7 +165,9 @@ ge::graphStatus SmoothL1LossV2Tiling::RunTiling(const SmoothL1LossV2CompileInfo*
     auto attrs = tilingContext->GetAttrs();
     OP_CHECK_NULL_WITH_INVALID_INPUT(tilingContext, attrs, "attrs");
     const float* sigmaPtr = attrs->GetAttrPointer<float>(0);
-    const string reductionStr = string(attrs->GetAttrPointer<char>(1));
+    const char* reductionPtr = attrs->GetAttrPointer<char>(1);
+    OP_CHECK_NULL_WITH_INVALID_INPUT(tilingContext, reductionPtr, "reduction");
+    const string reductionStr = string(reductionPtr);
     float sigma = (sigmaPtr == nullptr) ? 1.0 : *sigmaPtr;
     OP_CHECK_IF(
         sigma < 0,

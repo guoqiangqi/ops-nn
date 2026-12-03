@@ -66,6 +66,7 @@ static ge::graphStatus SmoothL1LossV2InferShapeFunc(gert::InferShapeContext* con
     OP_CHECK_NULL_WITH_INVALID_INPUT(context, reduction, "reduction");
 
     auto loss = context->GetOutputShape(INDEX_LOSS);
+    OP_CHECK_NULL_WITH_INVALID_INPUT(context, loss, "loss");
     if (strcmp(reduction, ATTR_NONE) == 0) {
         *loss = *predict;
     } else {

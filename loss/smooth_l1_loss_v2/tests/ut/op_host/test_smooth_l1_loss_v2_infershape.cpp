@@ -124,7 +124,8 @@ struct NegativeInfershapeCase {
     std::vector<int64_t> labelDims = {4, 8};
     // 输入实例数：0 使 GetInputShape 按下标越界规则返回空指针（predict 为 0 时 label 也置 0，防止实例前移错位）
     std::vector<uint32_t> inputInstanceNum = {1, 1};
-    bool setReduction = true; // false -> GetAttrPointer<char>(1) 返回空指针
+    std::vector<uint32_t> outputInstanceNum = {1}; // 0 使 GetOutputShape(0) 返回空指针
+    bool setReduction = true;                      // false -> GetAttrPointer<char>(1) 返回空指针
     std::string expectCode;
     std::string expectParam;
     std::string expectReason;
@@ -146,9 +147,11 @@ static void RunNegativeInfershapeCase(const NegativeInfershapeCase& tc)
 
     gert::InferShapeContextFaker faker;
     faker.NodeIoNum(2, 1)
-        .IrInstanceNum(tc.inputInstanceNum, {1})
-        .InputShapes({predictShapePtr, labelShapePtr})
-        .OutputShapes({&outputShape});
+        .IrInstanceNum(tc.inputInstanceNum, tc.outputInstanceNum)
+        .InputShapes({predictShapePtr, labelShapePtr});
+    if (tc.outputInstanceNum[0] != 0) {
+        faker.OutputShapes({&outputShape});
+    }
     // 实例数为 0 的输入不设置 NodeInputTd，否则 faker 会为其创建默认空 shape 的 Tensor，导致 GetInputShape 非空
     if (tc.inputInstanceNum[0] != 0) {
         faker.NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
@@ -156,7 +159,9 @@ static void RunNegativeInfershapeCase(const NegativeInfershapeCase& tc)
     if (tc.inputInstanceNum[1] != 0) {
         faker.NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
     }
-    faker.NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
+    if (tc.outputInstanceNum[0] != 0) {
+        faker.NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
+    }
     std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs = {
         {"sigma", Ops::NN::AnyValue::CreateFrom<float>(1.0f)}};
     if (tc.setReduction) {
@@ -229,6 +234,18 @@ TEST_F(SmoothL1LossV2InfershapeTest, smooth_l1_loss_v2_infershape_error_label_sh
     tc.inputInstanceNum = {1, 0};
     tc.expectCode = "EZ0004";
     tc.expectParam = "label";
+    tc.expectReason = "is required, but it is empty";
+    RunNegativeInfershapeCase(tc);
+}
+
+// 错误路径：loss 输出 shape 槽位为空上报 EZ0004（param_name=loss），不再对空指针解引用
+TEST_F(SmoothL1LossV2InfershapeTest, smooth_l1_loss_v2_infershape_error_output_shape_null)
+{
+    NegativeInfershapeCase tc;
+    tc.caseName = "output_shape_null";
+    tc.outputInstanceNum = {0};
+    tc.expectCode = "EZ0004";
+    tc.expectParam = "loss";
     tc.expectReason = "is required, but it is empty";
     RunNegativeInfershapeCase(tc);
 }
