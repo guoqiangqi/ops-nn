@@ -106,11 +106,10 @@ def conv3dv2_input(
     offset_input = offset
     offset_w_input = offset_w
 
-    if x.dtype == np.int8 and scale is not None:
-        if bias is not None and bias.dtype != np.float32:
-            bias_input = bias.astype(np.float32)
-        if scale is not None and scale.dtype != np.float32:
-            scale_input = scale.astype(np.float32)
+    # bias/scale 必须保持 CSV 声明的 dtype:
+    # TTK 按 CSV 声明 dtype 生成数据并以其编译 kernel 宏(DTYPE_BIAS/DTYPE_SCALE),
+    # 此处强转其他 dtype 会造成"编译宏=声明、运行时数据=强转后"的错位,
+    # kernel 按声明 dtype 的元素宽度读取, 得到逐位错误数据。
 
     if x.dtype == np.float32 and enable_hf32:
         x_input = torch_to_numpy_tensor(fp32_to_hf32(numpy_to_torch_tensor(x)))
