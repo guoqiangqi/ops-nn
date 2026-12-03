@@ -123,7 +123,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- `bucket_size` must be greater than 0, except that it may be nonpositive when `filter_key_flag=true`, `default_key_or_value=false`, and every key equals `filter_key`. Empty `keys` produce an empty tensor.
 
 ## Invocation Description
 
