@@ -351,7 +351,8 @@ private:
         auto ms = pipe.FetchEventID<HardEvent::MTE2_S>();
         SetFlag<HardEvent::MTE2_S>(ms);
         WaitFlag<HardEvent::MTE2_S>(ms);
-        normalizationScale = tilingData.alpha;
+        // Keep the low-precision Cube operand bounded for large alpha.
+        normalizationScale = tilingData.alpha > 1.0f ? 1.0f : tilingData.alpha;
         outputScale = grad.GetValue(0);
         for (uint32_t batch = 0; batch < BATCH_COUNT; ++batch) {
             targetHeads[batch] = -1;
@@ -478,6 +479,16 @@ private:
         }
     }
 
+    __aicore__ inline void ScaleWeight(LocalTensor<float>& value, uint32_t count)
+    {
+        Muls(value, value, outputScale, count);
+        if (tilingData.alpha > 1.0f) {
+            PipeBarrier<PIPE_V>();
+            Muls(value, value, tilingData.alpha, count);
+        }
+        PipeBarrier<PIPE_V>();
+    }
+
     __aicore__ inline void ReduceWeight(uint64_t vocabOffset, uint32_t vocabCount)
     {
         const uint32_t rowsPerLane = (vocabCount + 1) / 2;
@@ -501,8 +512,7 @@ private:
                 Prefetch(slot ^ 1, partial[next], nextCount);
             }
             auto value = Input(slot);
-            Muls(value, value, outputScale, count);
-            PipeBarrier<PIPE_V>();
+            ScaleWeight(value, count);
             Store(slot, value, gradWeightGm[vocabOffset * tilingData.hiddenDim + offset], count);
         }
     }
@@ -579,8 +589,7 @@ private:
                     PrefetchCropped(slot ^ 1, nextRow, nextColumn, nextRows, nextColumns, (nextColumns + 15) / 16 * 16);
                 }
                 auto value = Input(slot);
-                Muls(value, value, outputScale, rows * pitch);
-                PipeBarrier<PIPE_V>();
+                ScaleWeight(value, rows * pitch);
                 StoreCropped(slot, value, vocabOffset + row, column, rows, columns, pitch);
             }
         }
