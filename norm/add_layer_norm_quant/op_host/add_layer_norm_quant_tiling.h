@@ -47,6 +47,47 @@ static constexpr int EPS_IDX = 1;
 static constexpr int X_OUT_IDX = 2;
 static constexpr int DIV_MODE_IDX = 3;
 
+struct RequiredTensorShapes {
+    const gert::StorageShape* x1Shape{nullptr};
+    const gert::StorageShape* x2Shape{nullptr};
+    const gert::StorageShape* gammaShape{nullptr};
+    const gert::StorageShape* betaShape{nullptr};
+    const gert::StorageShape* y1Shape{nullptr};
+    const gert::StorageShape* xShape{nullptr};
+};
+
+// 校验基础输入输出 shape 非空；OP_CHECK_NULL_WITH_CONTEXT 固定返回 ge::GRAPH_FAILED，
+// 必须在 ge::graphStatus 返回值函数内执行，避免在 bool 函数中隐式转为 true 绕过空指针检查。
+inline ge::graphStatus CheckRequiredTensorShapesNotNull(const gert::TilingContext* context,
+                                                        RequiredTensorShapes& shapes)
+{
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
+    shapes.x1Shape = context->GetInputShape(X1_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, shapes.x1Shape);
+    shapes.x2Shape = context->GetInputShape(X2_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, shapes.x2Shape);
+    shapes.gammaShape = context->GetInputShape(GAMMA_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, shapes.gammaShape);
+    shapes.betaShape = context->GetInputShape(BETA_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, shapes.betaShape);
+    shapes.y1Shape = context->GetOutputShape(Y1_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, shapes.y1Shape);
+    shapes.xShape = context->GetOutputShape(X_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, shapes.xShape);
+    return ge::GRAPH_SUCCESS;
+}
+
+inline ge::graphStatus CheckXAndGammaShapeNotNull(const gert::TilingContext* context, const gert::StorageShape*& xShape,
+                                                  const gert::StorageShape*& gammaShape)
+{
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
+    xShape = context->GetInputShape(X1_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    gammaShape = context->GetInputShape(GAMMA_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gammaShape);
+    return ge::GRAPH_SUCCESS;
+}
+
 BEGIN_TILING_DATA_DEF(AddLayerNormQuantTilingData)
 TILING_DATA_FIELD_DEF(uint32_t, numCore);
 TILING_DATA_FIELD_DEF(uint32_t, numLastDim);
