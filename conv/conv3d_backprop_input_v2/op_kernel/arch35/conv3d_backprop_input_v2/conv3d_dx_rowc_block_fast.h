@@ -101,7 +101,7 @@ static __aicore__ inline void B1CopyDispatch(Intf* self, uint32_t cinSize, uint3
             } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
                 LoadToB1Dn2NzTransposeForKernelSplitH<Intf>(self, cinSize, coutSize, srcOff, buf);
             } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-                // 精简 K 循环不处理 B1 全载, 此处恒为子 kernel 重排装载
+                // 精简 K 循环不走 KS 的 cout 全载 (kSCoutFullLoad), 此处恒为子 kernel 重排装载
                 LoadToB1Dn2NzTransposeForKernelSplitHW<Intf>(self, cinSize, coutSize, srcOff, buf);
             } else {
                 LoadToB1Dn2NzTranspose<Intf>(self, cinSize, coutSize, srcOff, buf);
@@ -162,20 +162,32 @@ static __aicore__ inline void IssueL0ALoadFast(Intf* self, uint32_t l0aKIdx, uin
 }
 
 // ============================================================
-// A1 窗口预载 — 从 K 循环的预载段抽出, 供A/B 窗口起点重合的按紧迫度排序复用
-// (参数均来自 ComputeForKIter精简 K 循环 的块级局部)
+// A1 窗口装载 — 从 K 循环的预载段抽出, 供A/B 窗口起点重合的按紧迫度排序复用
+// (参数均来自 ComputeForKIter精简 K 循环 的块级局部).
+// A1 双缓冲: 窗口起点预载下一窗 (下一窗与本窗分别占两个槽).
+// A1 单缓冲: 队列深度为 1, 本窗释放前不能装载下一窗; 改为在窗口起点装载当前窗
+// (上一窗已在其末迭代释放), 第 0 窗已在阶段 3 装载. 与通用循环 ComputeL1A 的
+// loadFlag 语义一致. 跨块 A1 预取仅在双缓冲下进行.
 // ============================================================
 template <class Intf>
 static __aicore__ inline void PreloadA1Window(Intf* self, uint64_t kIdx, uint32_t curStepKa, uint64_t kIter,
-                                              bool isLastKd, uint64_t srcAOff0, uint64_t tailBoundaryA,
+                                              bool isLastKd, bool al1PP, uint64_t srcAOff0, uint64_t tailBoundaryA,
                                               uint32_t midCoutSizeA, uint32_t tailCoutSizeA, uint32_t singleShapeCout,
                                               uint32_t baseK, AscendC::Dn2NzParams& dn2NzA, uint64_t dstAOff,
                                               bool needZeroInit)
 {
-    const uint64_t nextA1KIdx = kIdx + curStepKa;
-    if (nextA1KIdx < kIter) {
+    uint64_t targetA1KIdx;
+    if (likely(al1PP)) {
+        targetA1KIdx = kIdx + curStepKa;
+    } else {
+        if (kIdx == 0) {
+            return;
+        }
+        targetA1KIdx = kIdx;
+    }
+    if (targetA1KIdx < kIter) {
         // 与原调用点一致的 u32 截断语义: DivHkWk 形参为 uint32_t
-        const uint32_t coutIdxT = DivHkWk<Intf>(self, static_cast<uint32_t>(nextA1KIdx) * baseK);
+        const uint32_t coutIdxT = DivHkWk<Intf>(self, static_cast<uint32_t>(targetA1KIdx) * baseK);
         uint64_t srcAOffT = srcAOff0;
         if constexpr (Intf::Config::cType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
             srcAOffT += static_cast<uint64_t>(coutIdxT) * self->ctx.doHoWo_;
@@ -183,10 +195,11 @@ static __aicore__ inline void PreloadA1Window(Intf* self, uint64_t kIdx, uint32_
             // Nd2Nz: coOffset = coutIdx(不乘 doHoWo, 参考 CalcA1Nd2NzLoadParams)
             srcAOffT += coutIdxT;
         }
-        const uint32_t csA = (nextA1KIdx >= tailBoundaryA) ? tailCoutSizeA : midCoutSizeA;
+        const uint32_t csA = (targetA1KIdx >= tailBoundaryA) ? tailCoutSizeA : midCoutSizeA;
         const uint32_t szA = csA < (singleShapeCout - coutIdxT) ? csA : (singleShapeCout - coutIdxT);
         IssueA1LoadFast<Intf>(self, srcAOffT, szA, dn2NzA, dstAOff, needZeroInit);
-    } else if (isLastKd && self->ctx.isLastIter_ != 0 && Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
+    } else if (al1PP && isLastKd && self->ctx.isLastIter_ != 0 &&
+               Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
         Convolution3DBackpropFunc::CrossBlockPreloadA1<Intf, false>(self, kIdx);
     }
 }
@@ -295,7 +308,9 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         if (likely(self->ctx.b1KeepActive_ == 0)) {
             if (unlikely(self->ctx.b1HeadPreloaded_ != 0)) {
                 self->ctx.b1HeadPreloaded_ = 0;
-            } else {
+            } else if (likely(!(self->ctx.isB1FullLoadFlag_ != 0 && self->ctx.isLoadB1_ == 0))) {
+                // B1 全载且本迭代无需重新装载时 (上一迭代或上一块保留的张量仍有效) 不装载,
+                // 与通用循环 LoadToB1 的门控一致; L0B 装载按 isLoadB1_ 决定是否 DeQue
                 IssueB1LoadFast<Intf>(self, initBOff, initCoutSizeB);
             }
         }
@@ -340,6 +355,8 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
     // 截止期紧)先入 MTE2 队列; 中段步长块内恒定, 尾部切换点(已存在的
     // 稀有分支)顺带刷新比较结果, A/B 窗口起点重合零比较
     bool pushA1First = (curStepKa <= curStepKb);
+    // A1 是否双缓冲 (块内不变): 决定窗口装载时序, 见 PreloadA1Window
+    const bool al1PP = self->ctx.tiling_->al1Pbuffer > 1;
     for (uint64_t kIdx = 0; kIdx < kIter; kIdx++) {
         // stepKa/stepKb 尾部切换(与原 UpdateL1KParams 一致, 无 kIdx>0 守卫):
         // kIterStepKaTail==0 时(kIter<=stepKa, 整个K循环是一个尾窗)必须从 kIdx=0
@@ -368,8 +385,9 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                 const bool aHeadNow = (l0aKIdx == 0);
                 const bool bHeadNow = (l0bKIdx == 0 && likely(self->ctx.b1KeepActive_ == 0));
                 if (aHeadNow && (!bHeadNow || pushA1First)) {
-                    PreloadA1Window<Intf>(self, kIdx, curStepKa, kIter, isLastKd, srcAOff0, tailBoundaryA, midCoutSizeA,
-                                          tailCoutSizeA, singleShapeCout, baseK, dn2NzA, dstAOff, needZeroInit);
+                    PreloadA1Window<Intf>(self, kIdx, curStepKa, kIter, isLastKd, al1PP, srcAOff0, tailBoundaryA,
+                                          midCoutSizeA, tailCoutSizeA, singleShapeCout, baseK, dn2NzA, dstAOff,
+                                          needZeroInit);
                 }
                 if (bHeadNow) {
                     const uint64_t nextB1KIdx = kIdx + curStepKb;
@@ -393,8 +411,9 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                     }
                 }
                 if (aHeadNow && bHeadNow && !pushA1First) {
-                    PreloadA1Window<Intf>(self, kIdx, curStepKa, kIter, isLastKd, srcAOff0, tailBoundaryA, midCoutSizeA,
-                                          tailCoutSizeA, singleShapeCout, baseK, dn2NzA, dstAOff, needZeroInit);
+                    PreloadA1Window<Intf>(self, kIdx, curStepKa, kIter, isLastKd, al1PP, srcAOff0, tailBoundaryA,
+                                          midCoutSizeA, tailCoutSizeA, singleShapeCout, baseK, dn2NzA, dstAOff,
+                                          needZeroInit);
                 }
             }
         }

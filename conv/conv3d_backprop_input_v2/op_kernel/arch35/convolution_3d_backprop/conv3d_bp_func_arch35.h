@@ -399,13 +399,14 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
                         //   (b) 预取下一块 B1 首窗(xblkB1Ok_)
                         // (a) 的条件:
                         //   - NO_SPLIT: KS-HW 块内其余子 kernel 会覆写 B1 ping-pong 槽
-                        //   - host bit2: kIter<=stepKb(单组, 多组时槽被循环覆写无法保留) 且
-                        //     dk*hk*wk==1(B1 内容随 (kd,hk,wk) 位置变化, 多位置时各窗内容不同)
+                        //   - host bit2: kIter<=2*stepKb (B1 至多两个窗口, 由 b1KeepHead_/b1KeepG2_ 分别保存,
+                        //     更多窗口时前两个窗口所在槽会被后续窗口覆写) 且 dk==1 (hk/wk 已折入 K 轴,
+                        //     B1 窗口内容只随 kd 变化)
                         //   - 下一块与本块 B1 源偏移相同
                         if (self->ctx.tiling_->bl1Pbuffer > 1) {
                             if (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
                                 (self->ctx.tiling_->enableDxPrefetch & 0x4) != 0 && nextSameWeightB != 0 &&
-                                self->ctx.kIter_ <= self->ctx.curStepKb_ && self->ctx.dkHkWk_ == 1) {
+                                self->ctx.kIter_ <= 2 * self->ctx.curStepKb_ && self->ctx.tiling_->dk == 1) {
                                 self->ctx.b1KeepNext_ = 1;
                             } else {
                                 // B1 首窗(kIdx=0, kd=0, hk=0, wk=0)的 GM 源偏移为 0, 只需算尺寸

@@ -3395,10 +3395,14 @@ uint8_t Conv3DDXV2InnerProductTiling::CalcDxPrefetchFlags()
     const bool tplOkV2 = isNoSplit && fmtOk && !IsLoadB1FractalZ();
     // KS-H 不支持跨块预取: 其子 kernel 相位在块循环内推进, 跨块参数预计算需额外处理
     const bool tplOkXblk = (isNoSplit || isKsHw) && fmtOk;
-    // ENLARGE / splitK / fullLoad / 单缓冲 / 负 W 方向 pad 时均不启用
-    const bool rtOk = runInfo_.enlarge <= 1 && !tilingRunInfo_.enableSplitK && !tilingRunInfo_.enableFullLoadTiling &&
-                      td.get_al1Pbuffer() > 1 && td.get_bl1Pbuffer() > 1 && runInfo_.backprop_pad_l >= 0 &&
-                      runInfo_.backprop_pad_r >= 0;
+    // ENLARGE / splitK / 负 W 方向 pad 时均不启用. L1 乒乓要求按路径区分:
+    //   fullLoad: B1 为单缓冲全载 (K 方向单窗), V2 可用; 跨块 A1 预取仍要求 A1 双缓冲
+    //   非 fullLoad: V2 与跨块预取均要求 A1/B1 双缓冲
+    const bool rtBase = runInfo_.enlarge <= 1 && !tilingRunInfo_.enableSplitK && runInfo_.backprop_pad_l >= 0 &&
+                        runInfo_.backprop_pad_r >= 0;
+    const bool isFullLoad = tilingRunInfo_.enableFullLoadTiling;
+    const bool rtOkV2 = rtBase && (isFullLoad || (td.get_al1Pbuffer() > 1 && td.get_bl1Pbuffer() > 1));
+    const bool rtOkXblk = rtBase && td.get_al1Pbuffer() > 1 && (isFullLoad || td.get_bl1Pbuffer() > 1);
     const uint64_t kIter = Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(td.get_baseK()));
 
     // 基本块总数与每核轮数, 与 kernel CalBasicBlockCnt 同式
@@ -3415,24 +3419,26 @@ uint8_t Conv3DDXV2InnerProductTiling::CalcDxPrefetchFlags()
 
     uint8_t flags = 0;
     // bit0: 精简 K 循环. K 迭代次数过少时块入口的参数计算无法摊薄, 走通用循环
-    if (tplOkV2 && rtOk && kIter >= KFAST_MIN_KITER_HOST) {
+    if (tplOkV2 && rtOkV2 && kIter >= KFAST_MIN_KITER_HOST) {
         flags |= 0x1;
     }
     // bit1: 跨块预取. 仅当至少有一个核处理两个及以上基本块时才有下一块可预取
-    if (tplOkXblk && rtOk && runInfo_.real_g == 1) {
+    if (tplOkXblk && rtOkXblk && runInfo_.real_g == 1) {
         if (calRound >= 2 || (calRound == 1 && tailCnt > 0)) {
             flags |= 0x2;
         }
     }
     // bit2: B1 跨块复用. 条件:
-    //   a) 单组 B1 (kIter <= stepKb), 多组时 ping-pong 槽被覆写无法保留
-    //   b) 块内只有一个 (dk,hk,wk) 位置, 否则 B1 内容随位置变化
-    //   c) 相邻块的 B1 源偏移相同. 偏移只依赖 n 方向块索引 (CalBasicBlockOffset),
+    //   a) B1 至多两个窗口 (kIter <= 2 * stepKb), kernel 以 b1KeepHead_/b1KeepG2_ 保存两个窗口,
+    //      更多窗口时前两个窗口所在槽会被后续窗口覆写
+    //   b) kernel_d == 1: hk/wk 已折入 K 轴, B1 窗口内容只随 kd 变化
+    //   c) 块内 m/n/din 均只迭代一次: 记录块的两个 B1 槽在块内保持占用, 再次迭代时 B1 装载无法分配槽位
+    //   d) 相邻块的 B1 源偏移相同. 偏移只依赖 n 方向块索引 (CalBasicBlockOffset),
     //      块遍历顺序见 InitBasicBlockLoopDirect: n 为内层时相邻块 n 索引必不同;
     //      m 为内层 (LOOP_DNM) 时相邻块通常同 n, 但需逐块核对第 0 核的块序列
     //      (块索引 = j * usedCoreNum, 与 mCnt 不整除时可能跨组)
-    if ((flags & 0x3) == 0x3 && isNoSplit) {
-        const uint64_t kernelDHW = static_cast<uint64_t>(runInfo_.kernel_d) * runInfo_.kernel_h * runInfo_.kernel_w;
+    //   e) 非 fullLoad: fullLoad 下 B1 为单缓冲全载, 跨块保留由 isB1FullLoadFlag_ 对应的逻辑处理
+    if ((flags & 0x3) == 0x3 && isNoSplit && !isFullLoad) {
         bool sameWeight = (nCnt == 1);
         if (!sameWeight) {
             uint8_t loopDirect;
@@ -3459,7 +3465,9 @@ uint8_t Conv3DDXV2InnerProductTiling::CalcDxPrefetchFlags()
                 }
             }
         }
-        if (kIter <= td.get_stepKb() && kernelDHW == 1 && sameWeight) {
+        const bool singleIter = td.get_singleCoreM() == td.get_baseM() && td.get_singleCoreCin() == td.get_baseN() &&
+                                td.get_singleCoreDin() == 1;
+        if (kIter <= 2 * td.get_stepKb() && runInfo_.kernel_d == 1 && singleIter && sameWeight) {
             flags |= 0x4;
         }
     }
