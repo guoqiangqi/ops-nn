@@ -28,7 +28,6 @@ using Ops::Base::FloorDiv;
 namespace optiling {
 namespace {
 constexpr size_t ATTR_TRANSPOSE_IDX = 0;
-constexpr size_t ATTR_DTYPE_IDX = 1;
 constexpr size_t INPUT_X_IDX = 0;
 constexpr size_t DIM_ROW = 0;
 constexpr size_t DIM_COL = 1;
@@ -76,13 +75,6 @@ public:
                         (context_ != nullptr && context_->GetNodeName() != nullptr ? context_->GetNodeName() :
                                                                                      "NonZeroWithValue"),
                         "transpose", "false", "NonZeroWithValue ascend950 only supports transpose=true"),
-                    return ge::GRAPH_FAILED);
-        // Direct kernel calls can reach tiling without running GE dtype inference.
-        const int64_t* dtype = attrs->GetAttrPointer<int64_t>(ATTR_DTYPE_IDX);
-        OP_CHECK_IF(dtype != nullptr && *dtype != static_cast<int64_t>(ge::DT_INT32),
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        context_->GetNodeName() == nullptr ? "NonZeroWithValue" : context_->GetNodeName(),
-                        "dtype", std::to_string(*dtype).c_str(), "dtype must be INT32 (3)"),
                     return ge::GRAPH_FAILED);
         return ge::GRAPH_SUCCESS;
     }
