@@ -24,6 +24,87 @@ protected:
     static void TearDownTestCase() { std::cout << "convolution_backward_cov_test TearDown" << std::endl; }
 };
 
+static aclnnStatus RunConv2DBackwardUpperBoundCase(vector<int64_t> inputShape, vector<int64_t> weightShape,
+                                                   vector<int64_t> gradOutputShape, vector<int64_t> dilation)
+{
+    auto input_tensor_desc = TensorDesc(inputShape, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto weight_tensor_desc = TensorDesc(weightShape, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc(gradOutputShape, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{gradOutputShape[1]});
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{0, 0});
+    auto dilation_desc = IntArrayDesc(dilation);
+    auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0});
+    auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
+    auto gradInput = TensorDesc(inputShape, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto gradWeight = TensorDesc(weightShape, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto gradBias = TensorDesc({gradOutputShape[1]}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_tensor_desc, input_tensor_desc, weight_tensor_desc, bias_sizes_desc, stride_desc,
+              padding_desc, dilation_desc, false, output_padding_desc, 1, output_mask, 0),
+        OUTPUT(gradInput, gradWeight, gradBias));
+    uint64_t workspaceSize = 0;
+    return ut.TestGetWorkspaceSize(&workspaceSize);
+}
+
+// 254 is the largest checkpoint accepted by this FP32 2D filter path.
+TEST_F(convolution_backward_cov_test, cov_checker_conv2d_fp32_filter_254_valid)
+{
+    EXPECT_EQ(RunConv2DBackwardUpperBoundCase({1, 1, 300, 300}, {1, 1, 254, 3}, {1, 1, 47, 298}, {1, 1}),
+              ACLNN_SUCCESS);
+}
+
+// 255 reaches the backend infeasible upper bound and must be rejected by the first-stage API.
+TEST_F(convolution_backward_cov_test, cov_checker_conv2d_fp32_filter_height_255_invalid)
+{
+    EXPECT_EQ(RunConv2DBackwardUpperBoundCase({1, 1, 300, 300}, {1, 1, 255, 3}, {1, 1, 46, 298}, {1, 1}),
+              ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(convolution_backward_cov_test, cov_checker_conv2d_fp32_filter_height_256_invalid)
+{
+    EXPECT_EQ(RunConv2DBackwardUpperBoundCase({1, 1, 300, 300}, {1, 1, 256, 3}, {1, 1, 45, 298}, {1, 1}),
+              ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(convolution_backward_cov_test, cov_checker_conv2d_fp32_filter_width_255_invalid)
+{
+    EXPECT_EQ(RunConv2DBackwardUpperBoundCase({1, 1, 300, 300}, {1, 1, 3, 255}, {1, 1, 298, 46}, {1, 1}),
+              ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(convolution_backward_cov_test, cov_checker_conv2d_fp32_filter_width_256_invalid)
+{
+    EXPECT_EQ(RunConv2DBackwardUpperBoundCase({1, 1, 300, 300}, {1, 1, 3, 256}, {1, 1, 298, 45}, {1, 1}),
+              ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(convolution_backward_cov_test, cov_checker_conv2d_fp32_dilation_height_255_invalid)
+{
+    EXPECT_EQ(RunConv2DBackwardUpperBoundCase({1, 1, 600, 600}, {1, 1, 3, 3}, {1, 1, 90, 90}, {255, 1}),
+              ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(convolution_backward_cov_test, cov_checker_conv2d_fp32_dilation_height_256_invalid)
+{
+    EXPECT_EQ(RunConv2DBackwardUpperBoundCase({1, 1, 600, 600}, {1, 1, 3, 3}, {1, 1, 88, 90}, {256, 1}),
+              ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(convolution_backward_cov_test, cov_checker_conv2d_fp32_dilation_width_255_invalid)
+{
+    EXPECT_EQ(RunConv2DBackwardUpperBoundCase({1, 1, 600, 600}, {1, 1, 3, 3}, {1, 1, 598, 90}, {1, 255}),
+              ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(convolution_backward_cov_test, cov_checker_conv2d_fp32_dilation_width_256_invalid)
+{
+    EXPECT_EQ(RunConv2DBackwardUpperBoundCase({1, 1, 600, 600}, {1, 1, 3, 3}, {1, 1, 598, 88}, {1, 256}),
+              ACLNN_ERR_PARAM_INVALID);
+}
+
 // cover convolutionbackward.cpp L288-L297: DAV_2201 CheckV2Functionality L1 size limit
 // (fmapH * Wo * strideW > 4096 Conv3ddx v2 V1)
 TEST_F(convolution_backward_cov_test, cov_v2_l1_limit_dav2201)

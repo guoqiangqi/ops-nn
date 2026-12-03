@@ -23,6 +23,7 @@ extern "C" {
 
 static constexpr const char* ACLNN_CONVOLUTION_BACKWARD_NAME = "aclnnConvolutionBackwardGetWorkspaceSize";
 static constexpr int64_t PAD_SIDE_MULTIPLIER = 2;
+static constexpr int64_t CONV2D_BP_FILTER_KERNEL_DILATION_UPPER_BOUND = 255;
 // 工具方法----------------------------------------------------------------------------------------------------------
 
 // transposed=false时按README约束不支持8bit
@@ -635,6 +636,29 @@ bool ConvolutionBackwardChecker::CheckConvParams(size_t inputDim)
                                                    AclarrayToString(params_.dilation).c_str(),
                                                    "the value of dilation must be greater than or equal to 1"),
              return false);
+    // Keep the first-stage contract aligned with the FP32 Conv2DBackpropFilter backend,
+    // which cannot build a kernel when a 2D filter or dilation reaches 255.
+    if (!params_.transposed && inputDim == CONV2DINPUTDIM && params_.outputMask != nullptr &&
+        params_.outputMask->Size() > 1 && (*params_.outputMask)[1] && CalcPromoteType() == DataType::DT_FLOAT &&
+        params_.dilation->Size() == CONV2D_ATTR_DIM &&
+        inputTensor_.weight->GetViewShape().GetDimNum() == CONV2DINPUTDIM) {
+        auto weightShape = inputTensor_.weight->GetViewShape();
+        OP_CHECK(weightShape.GetDim(kHDimNCHWIdx) < CONV2D_BP_FILTER_KERNEL_DILATION_UPPER_BOUND &&
+                     weightShape.GetDim(kWDimNCHWIdx) < CONV2D_BP_FILTER_KERNEL_DILATION_UPPER_BOUND,
+                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                     ACLNN_CONVOLUTION_BACKWARD_NAME, "weight",
+                     FormatString("%ld,%ld", weightShape.GetDim(kHDimNCHWIdx), weightShape.GetDim(kWDimNCHWIdx)),
+                     "the H and W dimensions of weight must be less than 255 for FP32 2D non-transposed "
+                     "gradWeight calculation"),
+                 return false);
+        OP_CHECK((*params_.dilation)[kDILATIONHIdx] < CONV2D_BP_FILTER_KERNEL_DILATION_UPPER_BOUND &&
+                     (*params_.dilation)[kDILATIONWIdx] < CONV2D_BP_FILTER_KERNEL_DILATION_UPPER_BOUND,
+                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                     ACLNN_CONVOLUTION_BACKWARD_NAME, "dilation", AclarrayToString(params_.dilation).c_str(),
+                     "the H and W values of dilation must be less than 255 for FP32 2D non-transposed "
+                     "gradWeight calculation"),
+                 return false);
+    }
     // outputPadding >= 0
     OP_CHECK(CheckOutputPadding(params_, inputDim), OP_LOGD("CheckOutputPadding failed, inputDim=%zu", inputDim),
              return false);
