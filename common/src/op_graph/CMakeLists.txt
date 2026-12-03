@@ -25,9 +25,12 @@ if(OP_GRAPH_COMMON_SRCS)
         endif()
     endforeach()
     if(OP_GRAPH_STUB_SOC_HIT)
-        set_source_files_properties(${OP_GRAPH_COMMON_SRCS} PROPERTIES
-            COMPILE_DEFINITIONS OP_GRAPH_NN_STUB_ENABLED=1
-        )
+        # 负控分支（C组负对照）：注入调用注释掉，平台宏不定义——.cc 的
+        # #if defined(OP_GRAPH_NN_STUB_ENABLED) 不成立，注册内容不编入，
+        # libopgraph_nn.so 零注册、零 fe 符号引用。勿合入产品线
+        # set_source_files_properties(${OP_GRAPH_COMMON_SRCS} PROPERTIES
+        #     COMPILE_DEFINITIONS OP_GRAPH_NN_STUB_ENABLED=1
+        # )
     endif()
     target_sources(${GRAPH_PLUGIN_NAME}_obj PRIVATE ${OP_GRAPH_COMMON_SRCS})
 endif()
