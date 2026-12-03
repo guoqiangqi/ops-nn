@@ -74,6 +74,12 @@ TEST(L2NormalizeGraphVerify, RejectsConflictingDeclaredShape)
     EXPECT_EQ(RunVerify(ge::Shape({2, 3}), ge::Shape({6})), ge::GRAPH_FAILED);
 }
 
+TEST(L2NormalizeGraphVerify, AcceptsBFloat16BeforePrecisionSelection)
+{
+    const ge::Shape shape({2, 2});
+    EXPECT_EQ(RunVerify(shape, shape, ge::DT_BF16, ge::DT_BF16), ge::GRAPH_SUCCESS);
+}
+
 TEST(L2NormalizeGraphVerify, RejectsConflictingDeclaredDataType)
 {
     EXPECT_EQ(RunVerify(ge::Shape({17}), ge::Shape({17}), ge::DT_FLOAT16, ge::DT_FLOAT), ge::GRAPH_FAILED);

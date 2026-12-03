@@ -44,8 +44,9 @@ IMPLEMT_VERIFIER(L2Normalize, VerifyL2Normalize)
 {
     const auto x = op.GetInputDesc("x");
     const auto y = op.GetOutputDesc("y");
-    if (x.GetDataType() != DT_UNDEFINED && x.GetDataType() != DT_FLOAT16 && x.GetDataType() != DT_FLOAT) {
-        OP_LOGE("L2Normalize", "x must be FLOAT16 or FLOAT32.");
+    const auto inputType = x.GetDataType();
+    if (inputType != DT_UNDEFINED && inputType != DT_FLOAT16 && inputType != DT_FLOAT && inputType != DT_BF16) {
+        OP_LOGE("L2Normalize", "x must be FLOAT16, FLOAT32 or BF16.");
         return GRAPH_FAILED;
     }
     const auto shape = x.GetShape();
@@ -57,7 +58,7 @@ IMPLEMT_VERIFIER(L2Normalize, VerifyL2Normalize)
         OP_LOGE("L2Normalize", "Declared y shape must match x shape.");
         return GRAPH_FAILED;
     }
-    if (y.GetDataType() != DT_UNDEFINED && y.GetDataType() != x.GetDataType()) {
+    if (y.GetDataType() != DT_UNDEFINED && y.GetDataType() != inputType) {
         OP_LOGE("L2Normalize", "Declared y dtype must match x dtype.");
         return GRAPH_FAILED;
     }
