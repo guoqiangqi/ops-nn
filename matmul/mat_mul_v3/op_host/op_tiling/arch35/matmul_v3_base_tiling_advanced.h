@@ -519,8 +519,59 @@ protected:
         iterbatchTilingBasicData.needNdDma = runInfo_.needNdDma;
         iterbatchTilingBasicData.l2CacheDisable = SetDisableL2cache(args_.mValue, args_.kValue, args_.kValue,
                                                                     args_.nValue);
+        // 内轴 sliceK：A/B 视图最后一维均被切片（行内连续 sliceK、行距=存储行距）→ 下发 rowStride
+        uint64_t aRowStride = 1UL;
+        uint64_t bRowStride = 1UL;
+        const bool aSlice = IsKSliceView(context_, 0UL, aRowStride);
+        const bool bSlice = IsKSliceView(context_, 1UL, bRowStride);
+        // kernel 共享单一 rowStride（同时用于 A/B 搬入）：必须两侧均为 K slice 且行距一致才使能，
+        // 否则回退非 slice（避免单边 slice 时把一侧行距套到另一连续张量上导致错位/OOB）。
+        if (aSlice && bSlice && aRowStride == bRowStride && aRowStride > 1UL) {
+            iterbatchTilingBasicData.rowStride = static_cast<uint32_t>(aRowStride);
+            OP_LOGI(context_, "[sliceK][iterbatch] enable rowStride=%llu (aSlice=1 bSlice=1)",
+                    static_cast<unsigned long long>(aRowStride));
+        } else {
+            OP_LOGI(context_, "[sliceK][iterbatch] fallback aSlice=%d bSlice=%d aRowStride=%llu bRowStride=%llu",
+                    static_cast<int>(aSlice), static_cast<int>(bSlice), static_cast<unsigned long long>(aRowStride),
+                    static_cast<unsigned long long>(bRowStride));
+        }
         return ge::GRAPH_SUCCESS;
     };
+
+    // 内轴 sliceK 检测：视图最后一维（K）被切片（行内连续、行距 > view K）。
+    // 注意：tiling 中 storageShape 可能被压成 1D，故仅用 viewShape/viewStride 判断，rowStride 取自 view stride。
+    inline bool IsKSliceView(const gert::TilingContext* context, uint64_t idx, uint64_t& rowStride) const
+    {
+        if (context == nullptr || !context->InputIsView(idx)) {
+            return false;
+        }
+        // K 轴须位于最后一维：A 非转置时最后一维为 K，B 需转置（否则最后一维为 N，属 M/N 轴非连续）
+        if ((idx == 0UL && args_.isATrans) || (idx == 1UL && !args_.isBTrans)) {
+            return false;
+        }
+        auto viewShape = context->GetInputShape(idx)->GetOriginShape();
+        auto viewStride = context->GetInputStride(idx);
+        const int64_t dimNum = viewShape.GetDimNum();
+        if (viewStride == nullptr || dimNum < 2UL) {
+            return false;
+        }
+        if (viewStride->GetStride(dimNum - 1) != 1) {
+            return false; // 内层须连续（sliceK 行内连续段）
+        }
+        const int64_t rowStrideRaw = viewStride->GetStride(dimNum - 2);
+        // 行距须为正且 > view K 才是 K slice；非正 stride（负数/0）直接跳过，避免转成超大行距误使能 sliceK。
+        if (rowStrideRaw <= 0 ||
+            static_cast<uint64_t>(rowStrideRaw) <= static_cast<uint64_t>(viewShape.GetDim(dimNum - 1))) {
+            return false; // 行距 ≤ view K，未切片
+        }
+        rowStride = static_cast<uint64_t>(rowStrideRaw);
+        // 排除 transpose-batch / M 轴非连续：sliceK 批内须按 row-major（批间间距 = m*行距）排布
+        if (dimNum >= 3UL &&
+            viewStride->GetStride(dimNum - 3) != viewShape.GetDim(dimNum - 2) * static_cast<int64_t>(rowStride)) {
+            return false;
+        }
+        return true;
+    }
 
     virtual ge::graphStatus GetTilingDataProcess(
         BatchMatMulV3MergeBatchBasicTilingData& mergebatchTilingBasicData) const

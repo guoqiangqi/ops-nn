@@ -633,7 +633,9 @@ ge::graphStatus MatMulV3Tiling::ExtractNormalDims(const gert::Shape& storageShap
     dims[0] = oriShape[oriDimNum - TWO_BATCH_DIM];
     dims[1] = oriShape[oriDimNum - ONE_BATCH_DIM];
     if (format == ge::FORMAT_ND) {
-        if (dimNum < TWO_BATCH_DIM) {
+        // view 输入（内轴 sliceK：storage 被压成 1D、origin 为多维）的 dims 取自 oriShape，
+        // storage 秩校验无意义，跳过；仅对非 view（storage 秩 >= origin 秩）保留 ND storage 秩校验。
+        if (dimNum < TWO_BATCH_DIM && dimNum >= oriDimNum) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                 "MatMulV3", paramName, Ops::NN::FormatString("%zu", dimNum).c_str(),
                 Ops::NN::FormatString("When the format of %s is %s, the shape dim of %s must be at least %llu",
