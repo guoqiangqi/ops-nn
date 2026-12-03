@@ -24,9 +24,12 @@ if(OP_GRAPH_COMMON_SRCS)
             set(OP_GRAPH_STUB_SOC_HIT TRUE)
         endif()
     endforeach()
+    # 负控分支（test/stub-registration-fail）：注入值改为 0——配合 legacy_fusion_pass.cc
+    # 的按值门控（defined() && 值），=0 时注册内容不编入，libopgraph_nn.so 零注册、
+    # 零 fe 符号引用，用于"桩注册失败/缺失"场景的对照验证；勿合入产品线
     if(OP_GRAPH_STUB_SOC_HIT)
         set_source_files_properties(${OP_GRAPH_COMMON_SRCS} PROPERTIES
-            COMPILE_DEFINITIONS OP_GRAPH_NN_STUB_ENABLED=1
+            COMPILE_DEFINITIONS OP_GRAPH_NN_STUB_ENABLED=0
         )
     endif()
     target_sources(${GRAPH_PLUGIN_NAME}_obj PRIVATE ${OP_GRAPH_COMMON_SRCS})

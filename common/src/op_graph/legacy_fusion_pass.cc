@@ -14,8 +14,10 @@
  */
 
 // 仅当构建 soc 属于桩生效家族（ascend950/ascend350/ascend960dt/ascend960pr）时，
-// 当前 cpp 中的打桩注册内容才编入（宏由 common/src/op_graph/CMakeLists.txt 按家族注入）
-#if defined(OP_GRAPH_NN_STUB_ENABLED)
+// 当前 cpp 中的打桩注册内容才编入（宏由 common/src/op_graph/CMakeLists.txt 按家族注入）。
+// 按值门控：defined() 只判"宏是否被定义"、不判值（仅 defined() 时 CMake 传 =0 仍会编入，
+// 改值为空操作）；defined() && 值 才能让 =0 真正关闭注册（负控分支依赖此语义）
+#if defined(OP_GRAPH_NN_STUB_ENABLED) && OP_GRAPH_NN_STUB_ENABLED
 
 #include "version/ge-compiler_version.h"
 #include "fe_fusion_pass_registry_stub.h"
