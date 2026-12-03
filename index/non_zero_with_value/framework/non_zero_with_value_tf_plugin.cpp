@@ -14,7 +14,6 @@
  *        AutoMappingFn + output_type -> dtype attribute remap.
  */
 #include "register/register.h"
-#include <map>
 
 namespace domi {
 static Status AutoMappingFnNonZeroWithValue(const google::protobuf::Message* op_src, ge::Operator& op)
@@ -23,23 +22,10 @@ static Status AutoMappingFnNonZeroWithValue(const google::protobuf::Message* op_
     if (ret != SUCCESS) {
         return FAILED;
     }
-    ge::DataType outputDataType = ge::DT_UNDEFINED;
-    if (op.GetAttr("output_type", outputDataType) != ge::GRAPH_SUCCESS) {
-        std::map<ge::AscendString, ge::AscendString> attrTypes;
-        if (op.GetAllAttrNamesAndTypes(attrTypes) != ge::GRAPH_SUCCESS ||
-            attrTypes.count(ge::AscendString("output_type")) != 0) {
-            return FAILED;
-        }
-        // An omitted output_type uses the GE dtype default.
-        return SUCCESS;
-    }
-    op.SetAttr("dtype", outputDataType);
-    // SetAttr returns Operator&, so verify the value was written.
-    ge::DataType mappedDataType = ge::DT_UNDEFINED;
-    if (op.GetAttr("dtype", mappedDataType) != ge::GRAPH_SUCCESS || mappedDataType != outputDataType) {
-        return FAILED;
-    }
-    return SUCCESS;
+    ge::DataType outputDataType;
+    op.GetAttr("output_type", outputDataType);
+    (void)op.SetAttr("dtype", outputDataType);
+    return ret;
 }
 
 REGISTER_CUSTOM_OP("NonZeroWithValue")

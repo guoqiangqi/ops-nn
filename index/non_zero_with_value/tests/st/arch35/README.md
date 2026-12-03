@@ -45,7 +45,6 @@ python3 -m ttk geir -i "$ST_DIR/ttk_geir_non_zero_with_value_st.csv" \
 | 非 2D | rank=0 的标量。rank=1、rank=3 同一守卫 | 独立 InferShape 回调返回 GRAPH_FAILED 并上报 EZ0012。直接 Tiling 调用也有 rank 校验 |
 | 元素数超过 INT32 上限 | [65536,65536] | 使用 TilingContextFaker，只构造描述和 tiling 缓冲区。Tiling 返回 GRAPH_FAILED 并上报 EZ0015 |
 | transpose 显式为 false | 合法二维输入 | dtype 和 shape 合法时，直接 Tiling 返回 GRAPH_FAILED 并上报 EZ0026 |
-| dtype 属性不等于 INT32 | dtype=0 | InferDataType 返回 GRAPH_FAILED 并上报 EZ0026。属性校验与输入 x 的 Tensor dtype 校验分开 |
 | 合法容量上界 | [1,2147483647] | Host Tiling UT 验证接收和 tiling 参数。value 最大 shape 为 [2147483647]，index 最大 shape 为 [4294967294]。用例只构造描述，完整设备运行仍需足够显存及支持对应输出维度的测试工具 |
 
 对应记录 8624、8638、8639、8640、8642、14184、14185、14187、14188。

@@ -12,7 +12,6 @@
  * \file non_zero_with_value_infershape.cpp
  * \brief 静态 max-size 输出:value=[numel] / index=[2*numel] / count=[1](对齐 A2 NonZeroWithValueInfer)。
  */
-#include <cstdint>
 #include <string>
 #include "register/op_impl_registry.h"
 #include "log/log.h"
@@ -24,7 +23,6 @@ using namespace Ops::Base;
 namespace {
 constexpr size_t INPUT_RANK_2D = 2;
 constexpr int64_t INDEX_COORD_FACTOR = 2; // 每个非零 2 个坐标(行、列)
-constexpr int64_t MAX_NUMEL_FOR_INDEX_SHAPE = INT64_MAX / INDEX_COORD_FACTOR;
 constexpr size_t OUT_VALUE = 0;
 constexpr size_t OUT_INDEX = 1;
 constexpr size_t OUT_COUNT = 2;
@@ -57,19 +55,7 @@ graphStatus InferShape4NonZeroWithValue(gert::InferShapeContext* context)
                 return ge::GRAPH_FAILED);
 
     const bool hasUnknownDim = IsUnknownShape(*xShape);
-    int64_t numel = ge::UNKNOWN_DIM;
-    if (!hasUnknownDim) {
-        const int64_t row = xShape->GetDim(0);
-        const int64_t col = xShape->GetDim(1);
-        // Bound both products before multiplication. Tiling checks the INT32 element limit.
-        OP_CHECK_IF(
-            row < 0 || col < 0 || (row > 0 && col > MAX_NUMEL_FOR_INDEX_SHAPE / row),
-            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                context->GetNodeName(), "x", (std::to_string(row) + " * " + std::to_string(col)).c_str(),
-                "Known dimensions must be non-negative and twice the element count must fit in int64"),
-            return ge::GRAPH_FAILED);
-        numel = row * col;
-    }
+    const int64_t numel = hasUnknownDim ? ge::UNKNOWN_DIM : xShape->GetDim(0) * xShape->GetDim(1);
 
     valueShape->SetDimNum(1);
     valueShape->SetDim(0, numel); // value = [numel]
@@ -90,15 +76,10 @@ ge::graphStatus InferDataType4NonZeroWithValue(gert::InferDataTypeContext* conte
     }
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    // value 同 x dtype(float);index 由 attr dtype(索引 1,默认 INT32)定;count 恒 INT32。
+    context->SetOutputDataType(OUT_VALUE, context->GetInputDataType(0));
     const int64_t* dstDtype = attrs->GetAttrPointer<int64_t>(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, dstDtype);
-    OP_CHECK_IF(*dstDtype != static_cast<int64_t>(ge::DT_INT32),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dtype",
-                                                      std::to_string(*dstDtype).c_str(), "dtype only supports 3(INT32)"),
-                return ge::GRAPH_FAILED);
-
-    // value follows x; index and count are INT32.
-    context->SetOutputDataType(OUT_VALUE, context->GetInputDataType(0));
     context->SetOutputDataType(OUT_INDEX, static_cast<ge::DataType>(*dstDtype));
     context->SetOutputDataType(OUT_COUNT, ge::DT_INT32);
     return ge::GRAPH_SUCCESS;

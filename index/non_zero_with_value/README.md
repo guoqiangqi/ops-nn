@@ -96,10 +96,8 @@
 | 拒绝条件 | 校验阶段 | 诊断码 |
 | -------- | -------- | ------ |
 | 输入秩已知且不为 2 | InferShape 或 Tiling | `EZ0012` |
-| 已知输入形状无法安全推导输出容量，例如 `2 * row * col` 超出 INT64 范围 | InferShape | `EZ0015` |
 | 输入元素总数超过 `INT32_MAX` | Tiling | `EZ0015` |
 | `transpose=false` | Tiling | `EZ0026` |
-| `dtype` 不是 INT32 | GEIR 的 InferDataType 或直接 Kernel 通路的 Tiling | `EZ0026` |
 
 ## 调用说明
 

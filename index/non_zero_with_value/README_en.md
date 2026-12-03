@@ -98,10 +98,8 @@ The following operator callbacks return `ge::GRAPH_FAILED` when they reject an i
 | Rejection condition | Validation stage | Diagnostic code |
 | ------------------- | ---------------- | --------------- |
 | The input rank is known and differs from 2 | InferShape or tiling | `EZ0012` |
-| Output sizes cannot be safely inferred from the known input shape, for example when `2 * row * col` exceeds INT64 range | InferShape | `EZ0015` |
 | The input element count exceeds `INT32_MAX` | Tiling | `EZ0015` |
 | `transpose=false` | Tiling | `EZ0026` |
-| `dtype` specifies a type other than INT32 | GEIR InferDataType or Tiling on the direct kernel route | `EZ0026` |
 
 ## Invocation Description
 

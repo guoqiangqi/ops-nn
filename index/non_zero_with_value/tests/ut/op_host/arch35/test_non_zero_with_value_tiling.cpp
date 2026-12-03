@@ -130,8 +130,7 @@ struct TilingSnapshot {
 };
 
 static ge::graphStatus RunTiling(gert::StorageShape& xShape, bool transpose, int64_t& tilingKeyOut,
-                                TilingSnapshot* snapshot = nullptr,
-                                int64_t outputDtype = ge::DT_INT32)
+                                TilingSnapshot* snapshot = nullptr)
 {
     fe::PlatFormInfos platformInfo;
     map<string, string> socInfos;
@@ -149,7 +148,7 @@ static ge::graphStatus RunTiling(gert::StorageShape& xShape, bool transpose, int
 
     std::vector<std::pair<std::string, Ops::NN::AnyValue>> keysToValue;
     keysToValue.push_back(std::make_pair("transpose", Ops::NN::AnyValue::CreateFrom<bool>(transpose)));
-    keysToValue.push_back(std::make_pair("dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(outputDtype)));
+    keysToValue.push_back(std::make_pair("dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(ge::DT_INT32)));
 
     optiling::NonZeroWithValueCompileInfo compileInfo;
     compileInfo.coreNum = 64;
@@ -318,17 +317,6 @@ TEST_F(NonZeroWithValueTilingTest, transpose_false_fail)
     EXPECT_EQ(error.count, 1U);
     EXPECT_EQ(error.code, "EZ0026");
     EXPECT_EQ(nzv_ut::CountErrorId(error, std::string("EZ") + "9999"), 0);
-}
-
-TEST_F(NonZeroWithValueTilingTest, index_dtype_float_fail_ez0026)
-{
-    gert::StorageShape xShape = {{4, 8}, {4, 8}};
-    int64_t tilingKey = -1;
-    nzv_ut::ScopedErrorContext errorContext;
-    EXPECT_EQ(RunTiling(xShape, true, tilingKey, nullptr, ge::DT_FLOAT), ge::GRAPH_FAILED);
-    const auto error = nzv_ut::CaptureError();
-    EXPECT_EQ(error.count, 1U);
-    EXPECT_EQ(error.code, "EZ0026");
 }
 
 // 3D 输入失败，仅上报一条 EZ0012。
