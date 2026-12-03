@@ -16,28 +16,23 @@
 #ifndef INDEX_PUT_WITH_SORT_V2_SIMT_H
 #define INDEX_PUT_WITH_SORT_V2_SIMT_H
 
-#include <cstddef>
 #include <type_traits>
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
 #include "simt_api/asc_simt.h"
-#include "utils/debug/asc_assert.h"
 #include "index_put_with_sort_v2_struct.h"
 
 namespace AscendC {
 static constexpr size_t MAX_DIM_NUM = 8;
-constexpr size_t TILING_NUM = sizeof(IndexPutWithSortV2TilingData) / sizeof(int64_t);
+constexpr size_t TILING_NUM = 36;
 constexpr size_t NON_INDEXED_DIM_SIZE_OFFSET = 2;
 constexpr size_t NON_IDXED_STRIDE_OFFSET = 3;
 constexpr size_t NON_IDXED_SELF_STRIDE_OFFSET = 11;
 constexpr size_t NON_IDXED_VALUE_STRIDE_OFFSET = 19;
 constexpr size_t IDXED_VALUE_STRIDE = 27;
-constexpr size_t MAX_INDEXED_OFFSET_OFFSET = 30;
 constexpr int32_t THREAD_NUM_FULL = 512;
 constexpr int32_t THREAD_NUM_HALF = 512;
-
-static_assert(offsetof(IndexPutWithSortV2TilingData, maxIndexedOffset) == MAX_INDEXED_OFFSET_OFFSET * sizeof(int64_t));
 
 template <typename T>
 struct calcParams {
@@ -73,7 +68,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtIndexPut
     __ubuf__ int64_t* nonIdxedSelfStride = tilingUb + NON_IDXED_SELF_STRIDE_OFFSET;
     __ubuf__ int64_t* nonIdxedValueStride = tilingUb + NON_IDXED_VALUE_STRIDE_OFFSET;
     const auto& idxedValueStride = tilingUb[IDXED_VALUE_STRIDE];
-    const uint64_t maxIndexedOffset = static_cast<uint64_t>(tilingUb[MAX_INDEXED_OFFSET_OFFSET]);
     // 动态计算外层循环起始位置和步长
     uint64_t outerStart, outerStep;
     if constexpr (INDEXED_BLOCK_MODE) {
@@ -83,14 +77,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtIndexPut
         outerStart = threadIdx.x;
         outerStep = blockDim.x;
     }
-    bool hasIndexError = false;
     for (uint64_t idxedIdx = outerStart; idxedIdx < indexedDimSize; idxedIdx += outerStep) {
         uint64_t curIdxedIdx = idxedIdx;
         uint64_t idxedSelfIdx = sortIndices[curIdxedIdx];
-        if (idxedSelfIdx > maxIndexedOffset) [[unlikely]] {
-            hasIndexError = true;
-            continue;
-        }
         if (curIdxedIdx != 0) {
             uint64_t idxedSelfIdxPre = sortIndices[curIdxedIdx - 1];
             if (idxedSelfIdxPre == idxedSelfIdx) {
@@ -163,7 +152,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtIndexPut
             }
         }
     }
-    ascendc_assert(!hasIndexError, "Index out of range\n");
 }
 
 template <typename TX, typename TIDX, bool ACCUMULATE, bool ALL_INDEXED, bool INDEXED_BLOCK_MODE>
