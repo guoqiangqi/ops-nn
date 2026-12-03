@@ -99,7 +99,7 @@
     <tr>
       <td>filtered_export_flag</td>
       <td>输入属性</td>
-      <td>是否按准入标志过滤导出，默认false。为true时仅导出准入标志为1的键（标志由counter模式Lookup或Import写入），未填充位置keys为-1、其余为0。</td>
+      <td>是否按准入标志过滤导出，默认false。为true时未填充位置keys为-1、其余为0。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>

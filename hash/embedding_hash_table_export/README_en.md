@@ -101,7 +101,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>filtered_export_flag</td>
       <td>Input Attribute</td>
-      <td>Whether to filter the export by admission flag; the default value is false. When true, only keys with admission flag 1 are exported (the flag is written by counter-mode Lookup or Import), and unfilled positions hold keys = -1 and 0 elsewhere.</td>
+      <td>Whether to filter the export by admission flag; the default value is false. When true, unfilled positions hold keys = -1 and 0 elsewhere.</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
