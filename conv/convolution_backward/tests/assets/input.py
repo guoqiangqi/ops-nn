@@ -10,6 +10,8 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import sys
+
 from typing import List, Optional, Union
 
 __input__ = {
@@ -131,5 +133,73 @@ def aten_convolution_backward_input(
     Input function for torch.ops.aten.convolution_backward.
     Supports 1D, 2D, 3D convolution backward.
     """
+    # 精度模式按「命令类型 + 输入 dtype」双条件注入（R4/R5 五轮 RDV + 本机复现实证）：
+    #
+    # 1) 只在 pure eager 命令生效（不带 -c/-d/--aclgraph）。graph 命令一律不注入：
+    #    ACL_PRECISION_MODE 是进程级，会污染 GE 图编译的降精度决策（实测：设了之后
+    #    eager 修好但 graph 腿新增成片失败）。图腿精度由用例 CubeMathType 经 TTK 的
+    #    setup_cube_math_type 走 op 级通道控制，与本函数无关。
+    #
+    # 2) fp32 输入按四档注入（参考 aclnn_fuzz 的
+    #    torchnpu_pre_setting_per_cube_math_type）；bf16/fp16 输入统一注入
+    #    must_keep_origin_dtype —— 因为 golden 对非 fp32 输入有 dtype 守卫
+    #    （is_bfloat16_input 时不模拟降精度），设备侧若按 allow_fp32_to_fp16 降精度
+    #    就会与 golden 错配（实测 bf16+CMT=1 假失败 96.88%）。显式设 must_keep
+    #    而不是跳过注入：ACL_PRECISION_MODE 只写不清，跳过会继承前序用例的状态
+    #    （实测跳过注入时 bf16 失败从 1 条涨到 5 条）。
+    #
+    # 本机实测（10075 容器，smoke 69 例）：
+    #   基线（无注入）6 FAIL → 本补丁 2 FAIL（修好 3 条 CMT=1 + 2 条 CMT=2，
+    #   新增 1 条 bf16，再由本条 bf16 规则消除）。
+    _cmt = kwargs.get("CubeMathType", kwargs.get("cubeMathType", None))
+    if _cmt is not None:
+        _graph_flags = ("-c", "--const", "-d", "--dynamic", "--aclgraph")
+        _is_graph_cmd = False
+        for _arg in sys.argv:
+            if _arg in _graph_flags:
+                _is_graph_cmd = True
+                break
+            if _arg.startswith(("-c=", "--const=", "-d=", "--dynamic=")):
+                if not _arg.endswith("=false"):
+                    _is_graph_cmd = True
+                    break
+        if not _is_graph_cmd:
+            try:
+                import torch
+                import torch_npu  # noqa: F401
+
+                _tensors = [
+                    t
+                    for t in (grad_output, input, weight)
+                    if isinstance(t, torch.Tensor)
+                ]
+                _is_fp32 = bool(_tensors) and all(
+                    t.dtype == torch.float32 for t in _tensors
+                )
+                _option = {}
+                if not _is_fp32:
+                    # bf16/fp16：与 golden 的 dtype 守卫一致，设备不降精度
+                    _option["ACL_PRECISION_MODE"] = "must_keep_origin_dtype"
+                    torch.npu.set_option(_option)
+                    torch.npu.conv.allow_hf32 = False
+                    torch.npu.matmul.allow_hf32 = False
+                elif _cmt == 0:
+                    _option["ACL_PRECISION_MODE"] = "must_keep_origin_dtype"
+                    torch.npu.set_option(_option)
+                    torch.npu.conv.allow_hf32 = False
+                    torch.npu.matmul.allow_hf32 = False
+                elif _cmt == 1:
+                    _option["ACL_PRECISION_MODE"] = "allow_fp32_to_fp16"
+                    torch.npu.set_option(_option)
+                    torch.npu.conv.allow_hf32 = True
+                    torch.npu.matmul.allow_hf32 = True
+                elif _cmt == 2:
+                    _option["ACL_PRECISION_MODE"] = "allow_fp32_to_fp16"
+                    torch.npu.set_option(_option)
+                    torch.npu.conv.allow_hf32 = False
+                    torch.npu.matmul.allow_hf32 = False
+            except Exception as exc:  # noqa: BLE001
+                print(f"[input] set npu precision option failed: {exc}")
+
     # e2e模式: 返回None, 让框架使用已生成的raw_inputs
     return None
