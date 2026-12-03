@@ -72,11 +72,11 @@ private:
     __aicore__ inline void ProcessHiddenChunks(int64_t rowCount, int64_t validRowCount);
     __aicore__ inline void ProcessUltraWideFixedTree(int64_t validRowCount);
     __aicore__ inline void ProcessUltraWideTask(int64_t rowIndex, int64_t taskIndex, int64_t taskOffset,
-                                                int64_t taskElementCount, int64_t prefixEnd, int64_t validRowCount);
+                                                int64_t taskElementCount, int64_t reservedHidden,
+                                                int64_t validRowCount);
     __aicore__ inline void ProcessUltraWidePrefix(int64_t validRowCount);
     __aicore__ inline void LocateUltraWideTask(int64_t taskIndex, int64_t& taskOffset, int64_t& taskElementCount) const;
     __aicore__ inline int64_t GetUltraWideReservedHidden() const;
-    __aicore__ inline int64_t GetUltraWidePrefixEnd() const;
     __aicore__ inline void ProcessBf16FastPath(int64_t rowCount);
     __aicore__ inline void CopyBf16FastPathInput(int64_t globalRowOffset, int64_t rowCount);
     __aicore__ inline void ProcessFullRowTilesDirect(int64_t rowCount);
@@ -91,7 +91,7 @@ private:
     __aicore__ inline void CopyGradWeightChunkIn(int64_t rowIndex, int64_t chunkOffset, int64_t chunkElementCount);
     __aicore__ inline void CopyChunkOut(int64_t rowIndex, int64_t chunkOffset, int64_t chunkElementCount);
     __aicore__ inline void CopyUltraWideChunkOut(int64_t rowIndex, int64_t chunkOffset, int64_t chunkElementCount,
-                                                 int64_t prefixEnd);
+                                                 int64_t reservedHidden);
     // FP32 vector reduction; input and in-place output start at an aligned UB address.
     // The final input block must have the same 32-byte padding as the original DMA buffers.
     template <bool VALID, bool HAS_TAIL>
@@ -1603,40 +1603,6 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
 }
 
 template <typename DataType, uint64_t HAS_CLAMP, uint64_t HAS_WEIGHT, uint64_t HAS_Y_ORIGIN, uint64_t HAS_GROUP_INDEX>
-__aicore__ inline int64_t
-SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_INDEX>::GetUltraWidePrefixEnd() const
-{
-    int64_t reservedHidden = GetUltraWideReservedHidden();
-    if (reservedHidden >= hiddenSize_) {
-        return hiddenSize_;
-    }
-    // Find the fixed-tree task that contains the scratch prefix end. If the
-    // remaining gate copy would start at an aligned UB offset, keep the original
-    // phase-two boundary. Otherwise extend phase two to the end of that task so
-    // phase one skips it whole and every gate copy starts at UB offset zero.
-    int64_t taskOffset = 0;
-    int64_t taskElementCount = hiddenSize_;
-    int64_t taskCount = chunksPerRow_;
-    while (taskCount > 1) {
-        int64_t childTaskCount = taskCount >> 1;
-        int64_t leftElementCount = taskElementCount / 2;
-        leftElementCount -= leftElementCount % FP32_BLOCK_ELEMENTS;
-        if (reservedHidden <= taskOffset + leftElementCount) {
-            taskElementCount = leftElementCount;
-        } else {
-            taskOffset += leftElementCount;
-            taskElementCount -= leftElementCount;
-        }
-        taskCount = childTaskCount;
-    }
-    int64_t skippedWithinTask = reservedHidden - taskOffset;
-    if ((skippedWithinTask * static_cast<int64_t>(sizeof(DataType))) % DATA_COPY_ALIGNMENT_BYTES == 0) {
-        return reservedHidden;
-    }
-    return taskOffset + taskElementCount;
-}
-
-template <typename DataType, uint64_t HAS_CLAMP, uint64_t HAS_WEIGHT, uint64_t HAS_Y_ORIGIN, uint64_t HAS_GROUP_INDEX>
 __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN,
                                            HAS_GROUP_INDEX>::ProcessUltraWideFixedTree(int64_t validRowCount)
 {
@@ -1644,7 +1610,10 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         return;
     }
 
-    int64_t prefixEnd = GetUltraWidePrefixEnd();
+    int64_t reservedHidden = GetUltraWideReservedHidden();
+    if (reservedHidden > hiddenSize_) {
+        reservedHidden = hiddenSize_;
+    }
     int64_t totalTasks = tilingData_->totalRows * chunksPerRow_;
     for (int64_t linearTask = GetBlockIdx(); linearTask < totalTasks; linearTask += usedCoreNum_) {
         int64_t rowIndex = ExactTaskDivide(linearTask, chunksPerRow_, chunksPerRowReciprocal_);
@@ -1652,7 +1621,7 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         int64_t taskOffset = 0;
         int64_t taskElementCount = 0;
         LocateUltraWideTask(taskIndex, taskOffset, taskElementCount);
-        ProcessUltraWideTask(rowIndex, taskIndex, taskOffset, taskElementCount, prefixEnd, validRowCount);
+        ProcessUltraWideTask(rowIndex, taskIndex, taskOffset, taskElementCount, reservedHidden, validRowCount);
     }
 
     // SyncAll opens with PipeBarrier<PIPE_ALL> internally, so no extra barrier is needed here.
@@ -1690,7 +1659,7 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
 template <typename DataType, uint64_t HAS_CLAMP, uint64_t HAS_WEIGHT, uint64_t HAS_Y_ORIGIN, uint64_t HAS_GROUP_INDEX>
 __aicore__ inline void
 SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_INDEX>::ProcessUltraWideTask(
-    int64_t rowIndex, int64_t taskIndex, int64_t taskOffset, int64_t taskElementCount, int64_t prefixEnd,
+    int64_t rowIndex, int64_t taskIndex, int64_t taskOffset, int64_t taskElementCount, int64_t reservedHidden,
     int64_t validRowCount)
 {
     if constexpr (!(HAS_WEIGHT && HAS_Y_ORIGIN)) {
@@ -1758,7 +1727,7 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
         gradXQueue_.EnQue(gradXLocal);
     }
 
-    CopyUltraWideChunkOut(rowIndex, taskOffset, taskElementCount, prefixEnd);
+    CopyUltraWideChunkOut(rowIndex, taskOffset, taskElementCount, reservedHidden);
 
     // MTE3, not Scalar DCache, owns the one-float GM partial write.
     SynchronizeVectorToMte3();
@@ -1778,15 +1747,23 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         return;
     }
 
-    int64_t prefixEnd = GetUltraWidePrefixEnd();
-    int64_t prefixChunksPerRow = (prefixEnd + hiddenChunkSize_ - 1) / hiddenChunkSize_;
+    constexpr int64_t MTE3_COVER_ELEMENTS = DATA_COPY_ALIGNMENT_BYTES / static_cast<int64_t>(sizeof(DataType));
+    int64_t reservedHidden = GetUltraWideReservedHidden();
+    if (reservedHidden > hiddenSize_) {
+        reservedHidden = hiddenSize_;
+    }
+    reservedHidden += MTE3_COVER_ELEMENTS;
+    if (reservedHidden > hiddenSize_) {
+        reservedHidden = hiddenSize_;
+    }
+    int64_t prefixChunksPerRow = (reservedHidden + hiddenChunkSize_ - 1) / hiddenChunkSize_;
     uint32_t prefixChunksReciprocal = MakeTaskReciprocal(prefixChunksPerRow);
     int64_t totalPrefixTasks = tilingData_->totalRows * prefixChunksPerRow;
     for (int64_t linearTask = GetBlockIdx(); linearTask < totalPrefixTasks; linearTask += usedCoreNum_) {
         int64_t rowIndex = ExactTaskDivide(linearTask, prefixChunksPerRow, prefixChunksReciprocal);
         int64_t prefixChunkIndex = linearTask - rowIndex * prefixChunksPerRow;
         int64_t chunkOffset = prefixChunkIndex * hiddenChunkSize_;
-        int64_t chunkElementCount = prefixEnd - chunkOffset;
+        int64_t chunkElementCount = reservedHidden - chunkOffset;
         if (chunkElementCount > hiddenChunkSize_) {
             chunkElementCount = hiddenChunkSize_;
         }
@@ -2104,19 +2081,26 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
 template <typename DataType, uint64_t HAS_CLAMP, uint64_t HAS_WEIGHT, uint64_t HAS_Y_ORIGIN, uint64_t HAS_GROUP_INDEX>
 __aicore__ inline void
 SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_INDEX>::CopyUltraWideChunkOut(
-    int64_t rowIndex, int64_t chunkOffset, int64_t chunkElementCount, int64_t prefixEnd)
+    int64_t rowIndex, int64_t chunkOffset, int64_t chunkElementCount, int64_t reservedHidden)
 {
     LocalTensor<DataType> gradXLocal = gradXQueue_.DeQue<DataType>();
 
-    // The prefix covers the FP32 subtree partial scratch, extended when needed to
-    // a fixed-tree task boundary. Phase two recomputes the prefix after the
-    // scratch is dead, so any partially skipped gate copy starts at a 32B-aligned
-    // UB offset; no unaligned MTE3 source is possible.
+    // The gate prefix is reserved for FP32 subtree partials until the second
+    // SyncAll. No MTE3 write is issued to that region in phase one. For a
+    // straddler, round the skipped head up to the MTE3 UB alignment; the few
+    // elements given up here are recomputed by the phase-two prefix.
+    constexpr int64_t MTE3_ALIGN_ELEMENTS = DATA_COPY_ALIGNMENT_BYTES / static_cast<int64_t>(sizeof(DataType));
     int64_t skippedGateElements = 0;
-    if (chunkOffset < prefixEnd) {
-        skippedGateElements = prefixEnd - chunkOffset;
+    if (chunkOffset < reservedHidden) {
+        skippedGateElements = reservedHidden - chunkOffset;
         if (skippedGateElements > chunkElementCount) {
             skippedGateElements = chunkElementCount;
+        } else if (skippedGateElements < chunkElementCount) {
+            skippedGateElements = (skippedGateElements + MTE3_ALIGN_ELEMENTS - 1) / MTE3_ALIGN_ELEMENTS *
+                                  MTE3_ALIGN_ELEMENTS;
+            if (skippedGateElements > chunkElementCount) {
+                skippedGateElements = chunkElementCount;
+            }
         }
     }
     int64_t copiedGateElements = chunkElementCount - skippedGateElements;
