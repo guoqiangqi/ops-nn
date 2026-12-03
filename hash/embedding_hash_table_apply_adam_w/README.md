@@ -191,7 +191,7 @@
 
 ## 约束说明
 
-- bucket_size、embedding_dim 属性必须大于 0。
+- bucket_size、embedding_dim属性必须大于0；embedding_dim不超过2^30-8，keys元素数与embedding_dim的乘积不超过2^32（values为FLOAT且embedding_dim为[6,128]内的偶数（26、62除外）或大于736的偶数时不受此限）。
 
 ## 调用说明
 
