@@ -374,6 +374,7 @@ aclnnStatus aclnnChunkLoss(
 - 不支持语言模型头bias，不支持label smoothing，不输出`weight`的梯度。
 - `labels`中非`ignoreIndex`的取值须落在$[0, V)$；越界行为未定义，由调用方保证。aclnn层不对label取值做逐元素拦截。
 - 支持输入/输出非连续Tensor：输入在内部转为连续后再计算，输出写回用户提供的Tensor视图。
+- 精度：Atlas A3系列产品的精度行为与Atlas A2系列产品一致，$Z$先以输入数据类型（FLOAT16/BFLOAT16）暂存，再转换为FLOAT32参与$\mathrm{logsumexp}$、$\mathrm{softmax}$、`loss`及`maxOut`/`sumOut`的统计；FLOAT16输入时要求$|Z| \le 65504$。
 - 确定性说明：aclnnChunkLoss默认确定性实现。
 
 ## 调用示例
