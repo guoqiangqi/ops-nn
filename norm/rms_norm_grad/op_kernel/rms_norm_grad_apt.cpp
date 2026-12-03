@@ -19,6 +19,7 @@
 #include "arch35/rms_norm_grad_regbase_dgamma.h"
 #include "arch35/rms_norm_grad_empty_dgamma.h"
 #include "arch35/rms_norm_grad_regbase_dgamma_big_m.h"
+#include "arch35/rms_norm_grad_regbase_small_n_trans.h"
 
 extern "C" __global__ __aicore__ void rms_norm_grad(GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR dx,
                                                     GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling)
@@ -57,6 +58,12 @@ extern "C" __global__ __aicore__ void rms_norm_grad(GM_ADDR dy, GM_ADDR x, GM_AD
         RmsNormGrad::RmsNormGradDgammaBigM<DTYPE_DY> opDgamma;
         opDgamma.Init(dy, x, rstd, dgamma, workspace, tilingDataDgamma, &pipe);
         opDgamma.Process();
+    } else if (TILING_KEY_IS(9200)) {
+        GET_TILING_DATA_WITH_STRUCT(RmsNormGradSmallNTransTilingData, tilingDataIn, tiling);
+        AscendC::TPipe pipe;
+        RmsNormGrad::RmsNormGradSmallNTrans<DTYPE_DY, DTYPE_X, DTYPE_GAMMA, DTYPE_DGAMMA> op(&pipe);
+        op.Init(dy, x, rstd, gamma, dx, dgamma, workspace, &tilingDataIn);
+        op.Process();
     } else {
         GET_TILING_DATA_WITH_STRUCT(RmsNormGradRegbaseTilingData, tilingDataIn, tiling);
         AscendC::TPipe pipe;

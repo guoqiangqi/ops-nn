@@ -125,6 +125,19 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(RmsNormGrad_9000, RmsNormGradBigMTilingData);
 REGISTER_TILING_DATA_CLASS(RmsNormGrad_9010, RmsNormGradBigMTilingData);
 
+// 小 N 转置模板：dy/x 行主序搬入后在 VF 内转成 [R,A]，dx 与 dgamma 一遍算完，各核部分和经 workspace 合并。
+BEGIN_TILING_DATA_DEF(RmsNormGradSmallNTransTilingData)
+TILING_DATA_FIELD_DEF(int64_t, numRow);
+TILING_DATA_FIELD_DEF(int64_t, numCol);
+TILING_DATA_FIELD_DEF(int64_t, rAligned);
+TILING_DATA_FIELD_DEF(int64_t, rTileBase);
+TILING_DATA_FIELD_DEF(int64_t, tileALen);
+TILING_DATA_FIELD_DEF(int32_t, usedCoreNum);
+TILING_DATA_FIELD_DEF(float, avgFactor);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(RmsNormGrad_9200, RmsNormGradSmallNTransTilingData);
+
 BEGIN_TILING_DATA_DEF(RmsNormGradEmptyTilingData)
 TILING_DATA_FIELD_DEF(uint32_t, usedCoreNumDG);
 TILING_DATA_FIELD_DEF(uint64_t, colsPerCoreDG);
@@ -252,6 +265,28 @@ private:
     int32_t NearestLowerPowerOfTwo(int32_t temp);
     ge::graphStatus CalcUsedCoreNumGamma();
     void LogTilingResult();
+};
+
+class RmsNormGradSmallNTransTiling : public RmsNormGradRegbaseTiling {
+public:
+    explicit RmsNormGradSmallNTransTiling(gert::TilingContext* context) : RmsNormGradRegbaseTiling(context) {}
+
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+
+private:
+    int64_t CalcMaxTileALen() const;
+
+    RmsNormGradSmallNTransTilingData tilingData_;
+    int64_t usedCoreNum_{0};
+    int64_t rAligned_{0};
+    int64_t rTileBase_{0};
+    int64_t tileALen_{0};
 };
 
 class RmsNormGradBigMTiling : public RmsNormGradRegbaseTiling {
