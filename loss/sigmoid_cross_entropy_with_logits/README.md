@@ -74,12 +74,8 @@
 ## 约束说明
 
 - 数据类型与格式：predict、target、loss 的数据类型必须一致，仅支持 fp16、bf16、fp32；数据格式仅支持 ND。
-- 形状与维数：predict、target、loss 三者的形状必须一致。本仓实现不显式限制维数（算子注册支持动态 Rank），仓内测试用例覆盖 Rank 1~5；Rank 为 0 的标量输入按 shape 为 (1,) 的一维 Tensor 处理。
-- 空 Tensor：不支持元素个数为 0 的输入，Tiling 校验失败，调用返回失败状态。
+- 形状与维数：predict、target、loss 三者的形状必须一致。
 - 动态 Shape 与动态 Rank：算子注册支持动态 Shape 与动态 Rank（DynamicShapeSupportFlag 与 DynamicRankSupportFlag 均为 true）；输入为未知 Rank（-2）时，loss 同样推导为未知 Rank，具体化后仍须满足上述形状一致约束。
-- 非连续 Tensor：本算子不提供非连续 Tensor 语义，GE图模式下 Tensor 的连续性由图编译器负责转换。
-- 原地与内存重叠：loss 为独立输出，不支持与 predict、target 原地复用或内存重叠。
-- 约束违反行为：predict 数据类型不在 fp16、bf16、fp32 支持范围内、target 或 loss 的数据类型与 predict 不一致、target 或 loss 的形状与 predict 不一致、输入为空 Tensor 等场景由 Tiling 校验拦截，GE图模式下返回失败状态。
 
 ## 调用说明
 
