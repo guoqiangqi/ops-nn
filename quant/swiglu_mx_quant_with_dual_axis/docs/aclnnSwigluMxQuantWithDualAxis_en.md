@@ -83,7 +83,7 @@
 
   - emax: The exponent of the maximum normal number of the corresponding data type.
 
-    | DataType | Emax |
+    | DataType | emax |
     | :-----------: | :--: |
     |  FLOAT4_E2M1  |  2   |
     |  FLOAT4_E1M2  |  0   |
@@ -119,7 +119,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
   aclrtStream    stream)
 ```
 
-## aclnnSwigluMxQuantWithDualAxis
+## aclnnSwigluMxQuantWithDualAxisGetWorkspaceSize
 
 - **Parameters:**
 
