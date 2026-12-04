@@ -177,12 +177,15 @@ for log_dir_path in log_dirs:
                 except ValueError:
                     print(f"Invalid build log end timestamp: {log_file}")
                 else:
-                    stats = all_stats[soc_name][op]
-                    stats["intervals"].append((start_time, end_time))
-                    exe_time = int(exe_match.group(1))
-                    stats["sum_exe_time"] += exe_time
-                    stats["max_exe_time"] = max(stats["max_exe_time"], exe_time)
-                    has_valid_end = True
+                    if end_time < start_time:
+                        print(f"Build log ends before it starts: {log_file}")
+                    else:
+                        stats = all_stats[soc_name][op]
+                        stats["intervals"].append((start_time, end_time))
+                        exe_time = int(exe_match.group(1))
+                        stats["sum_exe_time"] += exe_time
+                        stats["max_exe_time"] = max(stats["max_exe_time"], exe_time)
+                        has_valid_end = True
 
         if not has_valid_end:
             all_stats[soc_name][op]["fail"] += 1
