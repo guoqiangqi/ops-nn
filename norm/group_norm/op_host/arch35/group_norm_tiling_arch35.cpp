@@ -40,7 +40,8 @@ ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reaso
 
 static const int32_t DIM_0 = 0;
 static const int32_t DIM_1 = 1;
-static const int32_t MIN_LEN = 2;
+static constexpr size_t MIN_RANK = 2;
+static constexpr size_t MAX_RANK = 8;
 static const int32_t INDEX_NUM_GROUPS = 0;
 static const int32_t INDEX_EPSILON = 2;
 static const int32_t INDEX_X = 0;
@@ -109,9 +110,8 @@ inline static int64_t RoundUp(int64_t a, int64_t b) { return CeilDiv(a, b) * b; 
 static ge::graphStatus CheckInputXShape(const gert::TilingContext* context, const gert::Shape& xShape)
 {
     size_t xDims = xShape.GetDimNum();
-    OP_CHECK_IF(xDims < MIN_LEN,
-                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(xDims).c_str(),
-                                             "greater than or equal to 2"),
+    OP_CHECK_IF(xDims < MIN_RANK || xDims > MAX_RANK,
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(xDims).c_str(), "in [2, 8]"),
                 return ge::GRAPH_FAILED);
     for (size_t i = 0; i < xDims; i++) {
         int64_t curDim = xShape.GetDim(i);
@@ -730,23 +730,8 @@ static ge::graphStatus Tiling4GroupNorm(gert::TilingContext* context)
     auto compile_info = context->GetCompileInfo<GroupNormCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
 
-    // 获取输入shape并校验最小维数。
-    auto input_first = context->GetInputShape(0);
-    OP_CHECK_IF(input_first == nullptr,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x",
-                                                         "The shape of required input x is unavailable"),
-                return ge::GRAPH_FAILED);
-    const gert::Shape& input_shape = input_first->GetStorageShape();
-
-    const int32_t input_dim_size = input_shape.GetDimNum();
-    OP_CHECK_IF(input_dim_size < MIN_LEN,
-                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(input_dim_size).c_str(),
-                                             "greater than or equal to 2"),
-                return ge::GRAPH_FAILED);
-
     OP_LOGD(context->GetNodeName(), "GroupNorm tik_compile_info is null, runs ascendc tiling func");
-    ge::graphStatus set_tiling_data_statues = SetGroupNormTilingData(context);
-    return set_tiling_data_statues;
+    return SetGroupNormTilingData(context);
 }
 
 static ge::graphStatus TilingPrepare4GroupNorm(gert::TilingParseContext* context)
