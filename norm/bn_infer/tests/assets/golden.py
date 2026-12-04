@@ -259,9 +259,17 @@ def _compute_numpy(x, scale, offset, mean, variance, epsilon=1e-5, **kwargs):
     normalized = centered * rstd
     y = normalized * scale_tensor
     # The normalized intermediate can overflow even when scaling yields a finite output.
-    overflow = tf.math.is_inf(normalized) & tf.math.is_finite(centered) & tf.math.is_finite(rstd)
+    overflow = (
+        tf.math.is_inf(normalized)
+        & tf.math.is_finite(centered)
+        & tf.math.is_finite(rstd)
+    )
     if compute_dtype != tf.float64 and tf.reduce_any(overflow):
-        wide = tf.cast(centered, tf.float64) * tf.cast(rstd, tf.float64) * tf.cast(scale_tensor, tf.float64)
+        wide = (
+            tf.cast(centered, tf.float64)
+            * tf.cast(rstd, tf.float64)
+            * tf.cast(scale_tensor, tf.float64)
+        )
         y = tf.where(overflow, tf.cast(wide, compute_dtype), y)
     y = y + tf.reshape(offset_tensor, shape)
     if data_format == "NHWC":
@@ -321,7 +329,9 @@ class _BNInferCompose:
         rstd = torch.rsqrt(variance_tensor.reshape(shape) + call_epsilon)
         y = torch.mul(scaled, rstd)
         # Preserve the competitor's FP32 arithmetic on representable intermediate products.
-        overflow = torch.isinf(scaled) & torch.isfinite(centered) & torch.isfinite(weight)
+        overflow = (
+            torch.isinf(scaled) & torch.isfinite(centered) & torch.isfinite(weight)
+        )
         if scaled.dtype != torch.float64 and torch.any(overflow):
             wide = centered.double() * weight.double() * rstd.double()
             y = torch.where(overflow, wide.to(y.dtype), y)

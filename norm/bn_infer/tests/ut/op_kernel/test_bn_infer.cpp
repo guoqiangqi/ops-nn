@@ -211,15 +211,9 @@ void CheckCachedLastChannel(uint64_t tilingKey, int64_t c)
 }
 } // namespace
 
-TEST_F(BNInferKernelTest, fp32TilingKey902000InitializesAlignedOffsetTail)
-{
-    CheckCachedLastChannel(902000, 3);
-}
+TEST_F(BNInferKernelTest, fp32TilingKey902000InitializesAlignedOffsetTail) { CheckCachedLastChannel(902000, 3); }
 
-TEST_F(BNInferKernelTest, fp32TilingKey901000ReusesCachedParamsForTail)
-{
-    CheckCachedLastChannel(901000, 65);
-}
+TEST_F(BNInferKernelTest, fp32TilingKey901000ReusesCachedParamsForTail) { CheckCachedLastChannel(901000, 65); }
 
 TEST_F(BNInferKernelTest, fp32ScaleRangeAndSpecialValues)
 {
@@ -234,14 +228,22 @@ TEST_F(BNInferKernelTest, fp32ScaleRangeAndSpecialValues)
         float expected;
     };
     const Sample samples[] = {
-        {0x1p100f, 0x1p70f, 0, 0x1p100f, 0x1p120f},    {0x1p100f, 0x1p70f, 0, inf, 0},
-        {0x1p120f, 0x1p-90f, 0, 0x1p-60f, 0x1p60f},   {0x1p-110f, 0x1p80f, 0, 0x1p110f, 0x1p-85f},
-        {0x1p-100f, 0x1p90f, 0, 0x1p-100f, 0x1p40f},  {0x1p110f, 0x1p-105f, 0, 0x1p100f, 0x1p-45f},
-        {inf, 1, 0, inf, nan},                         {-inf, 1, 0, 1, -inf},
-        {0, 1, inf, 0x1p127f, -inf},                   {0, 1, -inf, max, inf},
-        {0x1p63f, 1, 0, 0x1p126f, 1},                  {0x1p63f, 1, 0, std::nextafter(0x1p126f, inf), 1},
-        {0x1p64f, 1, 0, max, 1},                       {1, 1, 0, 0, inf},
-        {0, 1, 0, 0, nan},                             {0x1p62f, 1, 0, 0x1p124f, 1},
+        {0x1p100f, 0x1p70f, 0, 0x1p100f, 0x1p120f},
+        {0x1p100f, 0x1p70f, 0, inf, 0},
+        {0x1p120f, 0x1p-90f, 0, 0x1p-60f, 0x1p60f},
+        {0x1p-110f, 0x1p80f, 0, 0x1p110f, 0x1p-85f},
+        {0x1p-100f, 0x1p90f, 0, 0x1p-100f, 0x1p40f},
+        {0x1p110f, 0x1p-105f, 0, 0x1p100f, 0x1p-45f},
+        {inf, 1, 0, inf, nan},
+        {-inf, 1, 0, 1, -inf},
+        {0, 1, inf, 0x1p127f, -inf},
+        {0, 1, -inf, max, inf},
+        {0x1p63f, 1, 0, 0x1p126f, 1},
+        {0x1p63f, 1, 0, std::nextafter(0x1p126f, inf), 1},
+        {0x1p64f, 1, 0, max, 1},
+        {1, 1, 0, 0, inf},
+        {0, 1, 0, 0, nan},
+        {0x1p62f, 1, 0, 0x1p124f, 1},
     };
     constexpr int64_t c = sizeof(samples) / sizeof(samples[0]);
 
