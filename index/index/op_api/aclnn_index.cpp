@@ -414,7 +414,8 @@ IndicesInfo ProcessIndicesAndMasks(const aclTensorList* indices, aclOpExecutor* 
                                                                curIndice->GetStorageShape(),
                                                                curIndice->GetViewStrides(), curIndice->GetViewOffset());
                 if (indexNonContiguous == nullptr) {
-                    OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "CreateView for indices[%lld] failed.", static_cast<long long>(i));
+                    OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "CreateView for indices[%lld] failed.",
+                                           static_cast<long long>(i));
                     indicesInfo.isValid = false;
                     return indicesInfo;
                 }
@@ -422,7 +423,8 @@ IndicesInfo ProcessIndicesAndMasks(const aclTensorList* indices, aclOpExecutor* 
             } else {
                 auto indexContiguous = l0op::Contiguous(curIndice, executor);
                 if (indexContiguous == nullptr) {
-                    OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Contiguous for indices[%lld] failed.", static_cast<long long>(i));
+                    OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "Contiguous for indices[%lld] failed.",
+                                           static_cast<long long>(i));
                     indicesInfo.isValid = false;
                     return indicesInfo;
                 }

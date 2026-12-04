@@ -42,6 +42,9 @@ constexpr uint32_t BC_LIMIT_THREAD = 256;
 
 static bool IsRowMajorContinuous(const gert::Shape& shape, const gert::Stride& stride)
 {
+    if (shape.GetDimNum() != stride.GetDimNum()) {
+        return false;
+    }
     int64_t validStride = 1;
     for (int64_t i = static_cast<int64_t>(shape.GetDimNum()) - 1; i >= 0; i--) {
         if (shape[i] == 1) {

@@ -28,6 +28,7 @@
 #include "exe_graph/runtime/stride.h"
 #include "../../../../op_host/arch35/index_tiling.h"
 #include "../../../../op_host/arch35/index_tiling_arch35.h"
+#include "../../../../op_host/arch35/index_tiling_broadcast.h"
 #include "../../../../op_kernel/arch35/index_tiling_data.h"
 #include "../../../../op_kernel/arch35/index_tiling_key.h"
 #include "../../../../op_graph/index_proto.h"
@@ -965,6 +966,57 @@ TEST_F(IndexTiling, Index_AC_tiling_broadcast_mixed_view)
     EXPECT_EQ(tiling_data->indexBcStride[1][1], 1UL);
 }
 
+TEST_F(IndexTiling, Index_BC_tiling_mixed_view_stride_dim_mismatch_rejected)
+{
+    int64_t mask[4] = {0, 1, 1, 0};
+    gert::Tensor x({{4, 6, 8, 5}, {4, 6, 8, 5}}, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                   gert::TensorPlacement::kOnHost, ge::DT_FLOAT, nullptr);
+    gert::Tensor indexedSizes({{4}, {4}}, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                              gert::TensorPlacement::kOnHost, ge::DT_INT64, mask);
+    gert::Tensor indexedStrides({{4}, {4}}, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                                gert::TensorPlacement::kOnHost, ge::DT_INT64, nullptr);
+    gert::Tensor indices0({{3, 1}, {3, 1}}, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                          gert::TensorPlacement::kOnHost, ge::DT_INT64, nullptr);
+    gert::TensorV2 indices1({{1, 4}, {2, 2}}, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                            gert::TensorPlacement::kOnHost, ge::DT_INT64, nullptr, nullptr, gert::Stride({4, 1}), 0);
+    // 保留底层两个 stride 值，仅将逻辑维数缩为 1；旧实现会误读隐藏的第二维并误判为连续。
+    indices1.MutableStride().SetDimNum(1);
+    gert::StorageShape y = {{4, 3, 4, 5}, {4, 3, 4, 5}};
+    std::vector<gert::Tensor*> inputTensors = {&x, &indexedSizes, &indexedStrides, &indices0,
+                                               reinterpret_cast<gert::Tensor*>(&indices1)};
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    optiling::IndexCompileInfo compileInfo;
+    auto param = gert::TilingData::CreateCap(4096);
+    ASSERT_NE(param, nullptr);
+    auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
+    ASSERT_NE(workspaceSizeHolder, nullptr);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Index")
+                      .NodeIoNum(5, 1)
+                      .IrInstanceNum({1, 1, 1, 2}, {1})
+                      .InputTensors(inputTensors)
+                      .OutputShapes({&y})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .TilingData(param.get())
+                      .Workspace(wsSize)
+                      .NodeAttrs({})
+                      .Build();
+    auto* context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_FALSE(context->InputIsView(3));
+    ASSERT_TRUE(context->InputIsView(4));
+
+    struct TestableBroadcastTiling : optiling::IndexBroadcastTiling {
+        explicit TestableBroadcastTiling(gert::TilingContext* tilingContext) : IndexBroadcastTiling(tilingContext) {}
+        using optiling::IndexBroadcastTiling::IsCapable;
+    };
+    TestableBroadcastTiling broadcastTiling(context);
+    EXPECT_FALSE(broadcastTiling.IsCapable());
+}
+
 TEST_F(IndexTiling, Index_AC_tiling_int32_large_index)
 {
     string compile_info_string = R"({
@@ -1824,6 +1876,7 @@ TEST_F(IndexTiling, Index_AC_tiling_simd_mixed_view)
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    ASSERT_NE(workspace_size_holer, nullptr);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
 
@@ -2498,6 +2551,7 @@ TEST_F(IndexTiling, Index_AC_tiling_contiguous_view_offset_high_performance)
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    ASSERT_NE(workspace_size_holer, nullptr);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
 

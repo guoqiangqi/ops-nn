@@ -467,6 +467,22 @@ TEST_F(l2_index_test, DAV_3510_l2_test_non_contiguous_indices_create_view_failed
     EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_INNER_NULLPTR);
 }
 
+TEST_F(l2_index_test, DAV_3510_l2_test_large_offset_exceeds_storage_rejected)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    constexpr int64_t storageSize = 12374016;
+    auto selfDesc = TensorDesc({storageSize}, ACL_FLOAT, ACL_FORMAT_ND, {}, 24748032, {storageSize});
+    auto indicesDesc = TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND).Value(vector<int64_t>{0});
+    auto tensorListDesc = TensorListDesc({indicesDesc});
+    auto outDesc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnIndex, INPUT(selfDesc, tensorListDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_INNER_NULLPTR);
+}
+
 TEST_F(l2_index_test, DAV_3510_l2_test_zero_dim_self_rejected)
 {
     op::NpuArchManager archManager(NpuArch::DAV_3510);
