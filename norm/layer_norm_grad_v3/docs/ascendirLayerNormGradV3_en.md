@@ -92,8 +92,10 @@ REG_OP(LayerNormGradV3)
 
 ## Constraints
 
+- The operator prototype lists the candidate data types for each input and output port. Support for a particular combination depends on type adaptation during GE graph compilation and the operator implementation on the target platform.
 - The data types and shapes of `dy`, `x`, and `pd_x` must be the same; the shapes of `rstd` and `mean` must be the same.
 - `gamma` has at least 1 dim, must satisfy `rank(gamma) <= rank(dy)`, and each dimension of `gamma` must equal the corresponding trailing dimension of `dy`; the non-normalized dimensions of `rstd` and `mean` are the same as those of `x`, and the normalized dimensions all have size 1.
+- When building a GE graph, `-1` in an input shape denotes an unknown dimension size, and `[-2]` denotes an unknown tensor rank. At execution time, the actual input shapes must satisfy the constraints above.
 
 ## Invocation Example
 
