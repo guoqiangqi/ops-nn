@@ -105,20 +105,25 @@ public:
         __ubuf__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
         __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __ubuf__ float* reduceAddr = (__ubuf__ float*)reduceLocal.GetPhyAddr();
-        __VEC_SCOPE__
-        {
-            RegTensor<float> gammaReg, dyReg, xReg, rstdReg, mulReg0, mulReg2, mulReg3;
-            for (uint16_t r = 0; r < loopRow; r++) {
-                MaskReg maskReg = CreateMask<float, MaskPattern::ALL>();
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
-                for (uint16_t i = 0; i < repeatCount; i++) {
-                    LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
-                    LoadAndCast(dyReg, dyAddr, maskReg, r * cols + i * oneRepeat);
-                    Mul(mulReg2, dyReg, gammaReg, maskReg);
-                    LoadAndCast(xReg, xAddr, maskReg, r * cols + i * oneRepeat);
-                    Mul(mulReg0, xReg, rstdReg, maskReg);
-                    Mul(mulReg3, mulReg2, mulReg0, maskReg);
-                    StoreAlign(reduceAddr + static_cast<uint32_t>(r * colsAlign2VL_ + i * oneRepeat), mulReg3, maskReg);
+        if (repeatCount == 1) {
+            ComputeReduceSingleVec(gammaAddr, dyAddr, xAddr, rstdAddr, reduceAddr, loopRow);
+        } else {
+            __VEC_SCOPE__
+            {
+                RegTensor<float> gammaReg, dyReg, xReg, rstdReg, mulReg0, mulReg2, mulReg3;
+                for (uint16_t r = 0; r < loopRow; r++) {
+                    MaskReg maskReg = CreateMask<float, MaskPattern::ALL>();
+                    LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
+                    for (uint16_t i = 0; i < repeatCount; i++) {
+                        LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
+                        LoadAndCast(dyReg, dyAddr, maskReg, r * cols + i * oneRepeat);
+                        Mul(mulReg2, dyReg, gammaReg, maskReg);
+                        LoadAndCast(xReg, xAddr, maskReg, r * cols + i * oneRepeat);
+                        Mul(mulReg0, xReg, rstdReg, maskReg);
+                        Mul(mulReg3, mulReg2, mulReg0, maskReg);
+                        StoreAlign(reduceAddr + static_cast<uint32_t>(r * colsAlign2VL_ + i * oneRepeat), mulReg3,
+                                   maskReg);
+                    }
                 }
             }
         }
@@ -128,35 +133,39 @@ public:
         LocalTensor<float> dxLocal = outQueueDx_.AllocTensor<float>();
         __ubuf__ float* meanAddr = (__ubuf__ float*)tmpSumLocal.GetPhyAddr();
         __ubuf__ T_X* dxAddr = (__ubuf__ T_X*)dxLocal.GetPhyAddr();
-        __VEC_SCOPE__
-        {
-            RegTensor<float> gammaReg, dyReg, xReg, rstdReg, negMeanReg, dxReg, mulReg0, mulReg2;
-            for (uint16_t r = 0; r < loopRow; r++) {
-                uint32_t sreg = cols_;
-                int64_t cols = colsAlignBlock_;
-                MaskReg maskReg = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(negMeanReg, meanAddr + static_cast<uint32_t>(r));
-                Muls(negMeanReg, negMeanReg, -avgFactor1_, maskReg);
-                for (uint16_t i = 0; i < repeatCount; i++) {
-                    maskReg = UpdateMask<float>(sreg);
-                    LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
+        if (repeatCount == 1) {
+            ComputeDxSingleVec(gammaAddr, dyAddr, xAddr, rstdAddr, meanAddr, dxAddr, loopRow);
+        } else {
+            __VEC_SCOPE__
+            {
+                RegTensor<float> gammaReg, dyReg, xReg, rstdReg, negMeanReg, dxReg, mulReg0, mulReg2;
+                for (uint16_t r = 0; r < loopRow; r++) {
+                    uint32_t sreg = cols_;
+                    int64_t cols = colsAlignBlock_;
+                    MaskReg maskReg = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+                    LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
+                    LoadAlign<float, LoadDist::DIST_BRC_B32>(negMeanReg, meanAddr + static_cast<uint32_t>(r));
+                    Muls(negMeanReg, negMeanReg, -avgFactor1_, maskReg);
+                    for (uint16_t i = 0; i < repeatCount; i++) {
+                        maskReg = UpdateMask<float>(sreg);
+                        LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
 
-                    LoadAndCast(dyReg, dyAddr, maskReg, r * cols + i * oneRepeat);
-                    Mul(mulReg2, dyReg, gammaReg, maskReg);
+                        LoadAndCast(dyReg, dyAddr, maskReg, r * cols + i * oneRepeat);
+                        Mul(mulReg2, dyReg, gammaReg, maskReg);
 
-                    LoadAndCast(xReg, xAddr, maskReg, r * cols + i * oneRepeat);
-                    Mul(mulReg0, xReg, rstdReg, maskReg);
-                    // FMA: dy * gamma + (x * rstd) * (-mean).
-                    AscendC::Reg::MulAddDst(mulReg2, mulReg0, negMeanReg, maskReg);
-                    Mul(dxReg, mulReg2, rstdReg, maskReg);
-                    if constexpr (IsSameType<T_X, float>::value) {
-                        StoreAlign(dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxReg, maskReg);
-                    } else {
-                        RegTensor<T_X> dxRegB16;
-                        Cast<T_X, float, castTraitB322B16>(dxRegB16, dxReg, maskReg);
-                        StoreAlign<T_X, StoreDist::DIST_PACK_B32>(
-                            dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxRegB16, maskReg);
+                        LoadAndCast(xReg, xAddr, maskReg, r * cols + i * oneRepeat);
+                        Mul(mulReg0, xReg, rstdReg, maskReg);
+                        // FMA: dy * gamma + (x * rstd) * (-mean).
+                        AscendC::Reg::MulAddDst(mulReg2, mulReg0, negMeanReg, maskReg);
+                        Mul(dxReg, mulReg2, rstdReg, maskReg);
+                        if constexpr (IsSameType<T_X, float>::value) {
+                            StoreAlign(dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxReg, maskReg);
+                        } else {
+                            RegTensor<T_X> dxRegB16;
+                            Cast<T_X, float, castTraitB322B16>(dxRegB16, dxReg, maskReg);
+                            StoreAlign<T_X, StoreDist::DIST_PACK_B32>(
+                                dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxRegB16, maskReg);
+                        }
                     }
                 }
             }
@@ -166,6 +175,69 @@ public:
         inQueueRstd_.FreeTensor(rstdLocal);
         outQueueDx_.EnQue(dxLocal);
         CopyOutDx(rowIdx, calcRowNumSub);
+    }
+
+    // repeatCount == 1: the inner column loop of the per-row reduce would run exactly once. gamma does not depend on
+    // the row, so it is loaded once before the row loop.
+    __aicore__ inline void ComputeReduceSingleVec(__ubuf__ T_GAMMA* gammaAddr, __ubuf__ T_DY* dyAddr,
+                                                  __ubuf__ T_X* xAddr, __ubuf__ float* rstdAddr,
+                                                  __ubuf__ float* reduceAddr, uint16_t loopRow)
+    {
+        uint32_t cols = static_cast<uint32_t>(colsAlignBlock_);
+        __VEC_SCOPE__
+        {
+            RegTensor<float> gammaReg, dyReg, xReg, rstdReg, mulReg0, mulReg2, mulReg3;
+            MaskReg maskReg = CreateMask<float, MaskPattern::ALL>();
+            LoadAndCast(gammaReg, gammaAddr, maskReg, 0);
+            for (uint16_t r = 0; r < loopRow; r++) {
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
+                LoadAndCast(dyReg, dyAddr, maskReg, r * cols);
+                Mul(mulReg2, dyReg, gammaReg, maskReg);
+                LoadAndCast(xReg, xAddr, maskReg, r * cols);
+                Mul(mulReg0, xReg, rstdReg, maskReg);
+                Mul(mulReg3, mulReg2, mulReg0, maskReg);
+                StoreAlign(reduceAddr + static_cast<uint32_t>(r * colsAlign2VL_), mulReg3, maskReg);
+            }
+        }
+    }
+
+    // repeatCount == 1: the inner column loop of dx would run exactly once. The element mask and gamma do not depend
+    // on the row, so both are prepared once before the row loop.
+    __aicore__ inline void ComputeDxSingleVec(__ubuf__ T_GAMMA* gammaAddr, __ubuf__ T_DY* dyAddr, __ubuf__ T_X* xAddr,
+                                              __ubuf__ float* rstdAddr, __ubuf__ float* meanAddr, __ubuf__ T_X* dxAddr,
+                                              uint16_t loopRow)
+    {
+        uint32_t cols = static_cast<uint32_t>(colsAlignBlock_);
+        uint32_t sreg = cols_;
+        __VEC_SCOPE__
+        {
+            RegTensor<float> gammaReg, dyReg, xReg, rstdReg, negMeanReg, dxReg, mulReg0, mulReg2;
+            MaskReg maskAll = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            MaskReg maskReg = UpdateMask<float>(sreg);
+            LoadAndCast(gammaReg, gammaAddr, maskReg, 0);
+            for (uint16_t r = 0; r < loopRow; r++) {
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(negMeanReg, meanAddr + static_cast<uint32_t>(r));
+                Muls(negMeanReg, negMeanReg, -avgFactor1_, maskAll);
+
+                LoadAndCast(dyReg, dyAddr, maskReg, r * cols);
+                Mul(mulReg2, dyReg, gammaReg, maskReg);
+
+                LoadAndCast(xReg, xAddr, maskReg, r * cols);
+                Mul(mulReg0, xReg, rstdReg, maskReg);
+                // FMA: dy * gamma + (x * rstd) * (-mean).
+                AscendC::Reg::MulAddDst(mulReg2, mulReg0, negMeanReg, maskReg);
+                Mul(dxReg, mulReg2, rstdReg, maskReg);
+                if constexpr (IsSameType<T_X, float>::value) {
+                    StoreAlign(dxAddr + static_cast<uint32_t>(r * cols), dxReg, maskReg);
+                } else {
+                    RegTensor<T_X> dxRegB16;
+                    Cast<T_X, float, castTraitB322B16>(dxRegB16, dxReg, maskReg);
+                    StoreAlign<T_X, StoreDist::DIST_PACK_B32>(dxAddr + static_cast<uint32_t>(r * cols), dxRegB16,
+                                                              maskReg);
+                }
+            }
+        }
     }
 
     __aicore__ inline void CopyInGamma()

@@ -421,8 +421,52 @@ private:
                 return;
             }
         }
+        if (colLoops == 1) {
+            // One vector covers the whole row: no inner column loop.
+            ComputeYRowSingleVec(xLocalAddr, xFp32LocalUbAddr, gammaLocalUbAddr, rstdLocalUbAddr, yLocalUbAddr,
+                                 curAloops, colNumAlign);
+            return;
+        }
         ComputeYRowOuter(xLocalAddr, xFp32LocalUbAddr, gammaLocalUbAddr, rstdLocalUbAddr, yLocalUbAddr, curAloops,
                          colLoops, colNumAlign);
+    }
+
+    // numColAlign <= VectorLenB32: the inner column loop of ComputeYRowOuter would run exactly once per row.
+    // The mask and gamma do not depend on the row, so they are prepared once before the row loop.
+    __aicore__ inline void ComputeYRowSingleVec(__ubuf__ DX* xLocalAddr, __ubuf__ float* xFp32LocalUbAddr,
+                                                __ubuf__ DG* gammaLocalUbAddr, __ubuf__ float* rstdLocalUbAddr,
+                                                __ubuf__ DX* yLocalUbAddr, uint16_t curAloops, uint32_t colNumAlign)
+    {
+        __VEC_SCOPE__
+        {
+            RegTensor<float> RstdReg;
+            RegTensor<float> gammaReg;
+
+            RegTensor<float> xReg;
+            RegTensor<float> mul1Reg;
+            RegTensor<float> mul2Reg;
+
+            uint32_t sregElewiseNum = numCol;
+            MaskReg pregCurLoop = UpdateMask<float>(sregElewiseNum);
+            LoadRegForDtype(gammaLocalUbAddr, gammaReg, pregCurLoop, 0);
+            for (uint16_t i = 0; i < curAloops; i++) {
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + i);
+                if constexpr (SAVE_X_FP32) {
+                    AscendC::Reg::DataCopy<float, LoadDist::DIST_NORM>(xReg, xFp32LocalUbAddr + (i * colNumAlign));
+                } else {
+                    LoadRegForDtype(xLocalAddr, xReg, pregCurLoop, (i * colNumAlign));
+                }
+                Mul(mul1Reg, xReg, RstdReg, pregCurLoop);
+                if constexpr (IS_GEMMA) {
+                    RegTensor<float> gammaAddReg;
+                    Adds(gammaAddReg, gammaReg, 1.0f, pregCurLoop);
+                    Mul(mul2Reg, mul1Reg, gammaAddReg, pregCurLoop);
+                } else {
+                    Mul(mul2Reg, mul1Reg, gammaReg, pregCurLoop);
+                }
+                StoreRegForDtype(yLocalUbAddr, mul2Reg, pregCurLoop, (i * colNumAlign));
+            }
+        }
     }
 
     __aicore__ inline void ComputeYRowOuter(__ubuf__ DX* xLocalAddr, __ubuf__ float* xFp32LocalUbAddr,
