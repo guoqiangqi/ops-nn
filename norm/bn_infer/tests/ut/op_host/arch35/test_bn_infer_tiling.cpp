@@ -170,8 +170,7 @@ TEST_F(BNInferTilingTest, ndMaxB1CoversWholeAxis)
     constexpr int64_t extent = std::numeric_limits<int64_t>::max();
     uint64_t key = 0;
     BNInferTilingData data{};
-    ASSERT_EQ(RunBNInferTiling({1, 1, extent}, ge::DT_FLOAT16, ge::FORMAT_ND, &key, nullptr, &data),
-              ge::GRAPH_SUCCESS);
+    ASSERT_EQ(RunBNInferTiling({1, 1, extent}, ge::DT_FLOAT16, ge::FORMAT_ND, &key, nullptr, &data), ge::GRAPH_SUCCESS);
     ASSERT_EQ(key, 910000);
     ASSERT_GT(data.tileBlockB1Len, 0);
     EXPECT_EQ(data.b1Outer, 1 + (extent - 1) / data.tileBlockB1Len);
@@ -186,8 +185,7 @@ TEST_F(BNInferTilingTest, nhwcMaxBCoversWholeAxis)
     for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
         uint64_t key = 0;
         BNInferLastChannelTilingData data{};
-        ASSERT_EQ(RunBNInferTiling({extent, 1, 1, 1}, dtype, ge::FORMAT_NHWC, &key, nullptr, &data),
-                  ge::GRAPH_SUCCESS);
+        ASSERT_EQ(RunBNInferTiling({extent, 1, 1, 1}, dtype, ge::FORMAT_NHWC, &key, nullptr, &data), ge::GRAPH_SUCCESS);
         ASSERT_EQ(key, dtype == ge::DT_FLOAT16 ? 902000 : 901000);
         ASSERT_GT(data.tileBlockBLen, 0);
         EXPECT_EQ(data.bOuter, 1 + (extent - 1) / data.tileBlockBLen);
