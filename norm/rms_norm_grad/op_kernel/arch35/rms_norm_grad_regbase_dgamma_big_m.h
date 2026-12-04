@@ -216,6 +216,27 @@ private:
         __ubuf__ T* dy = (__ubuf__ T*)dyTensor.GetPhyAddr();
         __ubuf__ float* rstd = (__ubuf__ float*)rstdTensor.GetPhyAddr();
 
+        if (innerLoopTimes == 1) {
+            // One vector covers the whole column range: no inner loop, the mask is built once per row.
+            __VEC_SCOPE__
+            {
+                for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+                    uint32_t count = static_cast<uint32_t>(colSize);
+                    AscendC::Reg::RegTensor<float> rstdReg;
+                    AscendC::Reg::RegTensor<float> xReg;
+                    AscendC::Reg::RegTensor<float> dyReg;
+                    AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(
+                        rstdReg, (__ubuf__ float*)rstd + static_cast<uint32_t>(i));
+                    LoadOneTensor<T>(xReg, x, pMask, i * outerStride);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+                    LoadOneTensor<T>(dyReg, dy, pMask, i * outerStride);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+                    StoreAlign((__ubuf__ float*)dst + i * outerStride, xReg, pMask);
+                }
+            }
+            return;
+        }
         __VEC_SCOPE__
         {
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
@@ -254,6 +275,29 @@ private:
         __ubuf__ T* dy = (__ubuf__ T*)dyTensor.GetPhyAddr();
         __ubuf__ float* rstd = (__ubuf__ float*)rstdTensor.GetPhyAddr();
 
+        if (innerLoopTimes == 1) {
+            // One vector covers the whole column range: no inner loop, the mask is built once per row.
+            __VEC_SCOPE__
+            {
+                for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+                    uint32_t count = static_cast<uint32_t>(colSize);
+                    AscendC::Reg::RegTensor<float> rstdReg;
+                    AscendC::Reg::RegTensor<float> xReg;
+                    AscendC::Reg::RegTensor<float> dyReg;
+                    AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(
+                        rstdReg, (__ubuf__ float*)rstd + static_cast<uint32_t>(i));
+                    LoadOneTensor<T>(xReg, x, pMask, i * outerStride);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+                    LoadOneTensor<T>(dyReg, dy, pMask, i * outerStride);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+                    LoadOneTensor<float>(dyReg, dst, pMask, i * outerStride);
+                    Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+                    StoreAlign((__ubuf__ float*)dst + i * outerStride, xReg, pMask);
+                }
+            }
+            return;
+        }
         __VEC_SCOPE__
         {
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
@@ -348,6 +392,25 @@ private:
         uint16_t innerLoopTimes = cacheID;
         uint32_t outerLoopStride = VL_FP32;
         uint32_t innerLoopStride = stride;
+        if (outerLoopTimes == 1) {
+            // One vector covers the whole column range: no outer loop, the mask is built once.
+            __VEC_SCOPE__
+            {
+                __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
+                __ubuf__ float* cah = (__ubuf__ float*)dstTensor.GetPhyAddr() + cacheID * stride;
+                __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
+                uint32_t sreg = static_cast<uint32_t>(count);
+                AscendC::Reg::RegTensor<float> aReg, bReg;
+                AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(sreg);
+                AscendC::Reg::LoadAlign(aReg, (__ubuf__ float*)src);
+                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+                    AscendC::Reg::LoadAlign(bReg, (__ubuf__ float*)dst + static_cast<uint32_t>(j * innerLoopStride));
+                    Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+                }
+                AscendC::Reg::StoreAlign((__ubuf__ float*)cah, aReg, pMask);
+            }
+            return;
+        }
         __VEC_SCOPE__
         {
             __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
