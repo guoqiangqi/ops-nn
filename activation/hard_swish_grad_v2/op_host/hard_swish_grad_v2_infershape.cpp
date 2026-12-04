@@ -23,6 +23,7 @@ using namespace ge;
 namespace ops {
 
 static constexpr int64_t IDX_0 = 0;
+static constexpr size_t MAX_DIM_NUM = 8;
 
 static ge::graphStatus InferShape4HardSwishGradV2(gert::InferShapeContext* context)
 {
@@ -54,6 +55,11 @@ static ge::graphStatus InferShape4HardSwishGradV2(gert::InferShapeContext* conte
     };
 
     size_t xDimNum = xShape->GetDimNum();
+    OP_CHECK_IF(
+        xDimNum > MAX_DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "gradOutput", std::to_string(xDimNum).c_str(),
+                                                 "The dim num of grad_output must be less than or equal to 8"),
+        return ge::GRAPH_FAILED);
     yShape->SetDimNum(xDimNum);
 
     *yShape = *xShape;

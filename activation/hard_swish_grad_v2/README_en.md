@@ -83,6 +83,7 @@ English | [简体中文](./README.md)
 ## Constraints
 
 - The shape dimensions of `gradOutput`, `self`, and `out` do not exceed 8.
+- Dynamic dimension markers: `-1` indicates an unknown dimension. In this operator, `-2` is treated as an ordinary extent and propagated to the output shape as-is, without unknown-rank resolution.
 
 ## Invocation Description
 

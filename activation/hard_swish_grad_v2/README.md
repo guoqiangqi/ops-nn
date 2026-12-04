@@ -82,6 +82,7 @@
 
 - `gradOutput`、`self`、`out`的shape维度不超过8维。
 - `gradOutput`、`self`、`out`的数据格式需保持一致，支持ND、NCHW、NHWC。
+- 动态维度标记：`-1`表示未知维度；`-2`在本算子中按普通extent处理并原样传播到输出shape，不进行未知rank解析。
 
 ## 调用说明
 

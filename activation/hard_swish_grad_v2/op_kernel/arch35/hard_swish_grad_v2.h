@@ -30,9 +30,11 @@
 #define HARD_SWISH_GRAD_V2_H
 
 #include "kernel_operator.h"
+// HardSwishGradV2Arch35TilingData 是 Init 形参类型，DTYPE_X（UT）分支同样需要，
+// 不能随 #ifndef DTYPE_X 一并排除，否则 UT 入口无法编译。
+#include "hard_swish_grad_v2_tiling_data.h"
 #ifndef DTYPE_X
 #include "kernel_tiling/kernel_tiling.h"
-#include "hard_swish_grad_v2_tiling_data.h"
 #include "hard_swish_grad_v2_tiling_key.h"
 #endif
 

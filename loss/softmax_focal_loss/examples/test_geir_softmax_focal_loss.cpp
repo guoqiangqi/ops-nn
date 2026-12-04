@@ -53,16 +53,24 @@ int32_t GenData(vector<int64_t> shapes, Tensor& tensor, TensorDesc& desc, DataTy
         size *= d;
     desc.SetShape(ge::Shape(shapes));
     tensor.SetTensorDesc(desc);
+
+    // 构造类型化宿主数据后再搬入 uint8_t 缓冲区，用 SetData(std::vector<uint8_t>&&)
+    // 转移所有权：该重载接管 vector 缓冲，生命周期随 Tensor 存续，避免局部 vector
+    // 析构后 Tensor 持有悬垂指针（use-after-free）。
+    vector<uint8_t> data;
     if (dt == DT_FLOAT) {
         vector<float> v(size, 0.5f);
-        tensor.SetData((uint8_t*)v.data(), size * sizeof(float));
+        data.assign(reinterpret_cast<uint8_t*>(v.data()), reinterpret_cast<uint8_t*>(v.data()) + size * sizeof(float));
     } else if (dt == DT_INT32) {
         vector<int32_t> v(size, 1);
-        tensor.SetData((uint8_t*)v.data(), size * sizeof(int32_t));
+        data.assign(reinterpret_cast<uint8_t*>(v.data()),
+                    reinterpret_cast<uint8_t*>(v.data()) + size * sizeof(int32_t));
     } else {
         vector<uint16_t> v(size, 0x3800); // fp16 ~0.5
-        tensor.SetData((uint8_t*)v.data(), size * sizeof(uint16_t));
+        data.assign(reinterpret_cast<uint8_t*>(v.data()),
+                    reinterpret_cast<uint8_t*>(v.data()) + size * sizeof(uint16_t));
     }
+    tensor.SetData(std::move(data));
     return SUCCESS;
 }
 

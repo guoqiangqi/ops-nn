@@ -169,11 +169,11 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>The passed-in gradOutput or self is a null pointer.</td>
+      <td>The passed-in gradOutput, self, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>The data types of gradOutput and self are not in the supported range.</td>
     </tr>
     <tr>
@@ -184,6 +184,9 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
     </tr>
     <tr>
       <td>The shapes of out and self are different.</td>
+    </tr>
+    <tr>
+      <td>The shape dimension of gradOutput, self, or out exceeds 8.</td>
     </tr>
   </tbody></table>
 
